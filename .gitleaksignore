@@ -1,0 +1,8 @@
+# False positives from gitleaks' generic-api-key rule in commit 4413403 (WP0.4):
+# the "secret" is the class name `Ed25519PrivateKey` next to the word "key".
+# No key material is involved. The lines now carry `gitleaks:allow` comments,
+# so these entries only cover the already-pushed commit.
+4413403ee8e23966504c7ed31e08f036a1691670:tests/fake_kalshi/rest.py:generic-api-key:32
+4413403ee8e23966504c7ed31e08f036a1691670:libs/kalshi_client/src/kalshi_client/signer.py:generic-api-key:53
+4413403ee8e23966504c7ed31e08f036a1691670:libs/kalshi_client/src/kalshi_client/signer.py:generic-api-key:84
+4413403ee8e23966504c7ed31e08f036a1691670:libs/kalshi_client/src/kalshi_client/signer.py:generic-api-key:96

@@ -50,7 +50,9 @@ PSS_PADDING: Final = padding.PSS(
 )
 """Kalshi's RSA-PSS parameters: SHA-256, MGF1-SHA256, salt length = digest length."""
 
-type PrivateKey = ed25519.Ed25519PrivateKey | rsa.RSAPrivateKey
+# gitleaks flags these lines because a class name sits next to the word "key"; no secret here.
+type PrivateKey = ed25519.Ed25519PrivateKey | rsa.RSAPrivateKey  # gitleaks:allow
+_KEY_CLASSES = (ed25519.Ed25519PrivateKey, rsa.RSAPrivateKey)  # gitleaks:allow
 
 
 def message_to_sign(timestamp_ms: int, method: str, path: str) -> bytes:
@@ -81,7 +83,7 @@ class Signer:
     ) -> None:
         if not key_id:
             raise ValueError("key_id is required")
-        if not isinstance(private_key, ed25519.Ed25519PrivateKey | rsa.RSAPrivateKey):
+        if not isinstance(private_key, _KEY_CLASSES):
             raise TypeError(
                 f"unsupported key type {type(private_key).__name__}; Kalshi accepts Ed25519 or RSA"
             )
@@ -93,7 +95,7 @@ class Signer:
     def from_pem(cls, key_id: str, pem: bytes, clock_ms: Callable[[], int] = _now_ms) -> Signer:
         """Load an unencrypted PEM private key (PKCS#8 or traditional)."""
         key = load_pem_private_key(pem, password=None)
-        if not isinstance(key, ed25519.Ed25519PrivateKey | rsa.RSAPrivateKey):
+        if not isinstance(key, _KEY_CLASSES):
             raise TypeError(
                 f"unsupported key type {type(key).__name__}; Kalshi accepts Ed25519 or RSA"
             )

@@ -29,7 +29,8 @@ async def no_sleep(_: float) -> None:
 class FakeKalshiRest:
     """Records requests, verifies signatures, and answers like Kalshi's demo API."""
 
-    key: Ed25519PrivateKey = field(default_factory=Ed25519PrivateKey.generate)
+    # A throwaway key generated per test; gitleaks mistakes the class name for a secret.
+    key: Ed25519PrivateKey = field(default_factory=Ed25519PrivateKey.generate)  # gitleaks:allow
     requests: list[httpx.Request] = field(default_factory=list)
     orders: dict[str, dict[str, Any]] = field(default_factory=dict)
     overrides: dict[tuple[str, str], Callable[[httpx.Request], httpx.Response]] = field(
