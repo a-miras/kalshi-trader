@@ -1,0 +1,184 @@
+"""WP0.4 acceptance: the WebSocket manager recovers from disconnects and gaps (fake server)."""
+
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator, Callable, Coroutine
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from common.enums import Side
+from common.money import Price
+from kalshi_client.errors import KalshiAuthError
+from kalshi_client.rate_limit import Backoff
+from kalshi_client.signer import Signer
+from kalshi_client.ws import ConnectionChanged, KalshiWebSocket, Resyncing, WsEvent
+from tests.fake_kalshi.server import FakeKalshiServer, wait_until
+
+TICKER = "KXHIGHNY-26DEC01-B45.5"
+FAST = Backoff(base=0.01, cap=0.05)
+
+
+def _books() -> dict[str, dict[str, dict[str, Decimal]]]:
+    return {
+        TICKER: {
+            "yes": {"0.4000": Decimal("25.00"), "0.4200": Decimal("10.00")},
+            "no": {"0.5500": Decimal("5.00")},
+        }
+    }
+
+
+def _client_view(manager: KalshiWebSocket) -> dict[str, dict[str, Decimal]]:
+    book = manager.books[TICKER]
+    return {
+        side.value: {price.to_kalshi(): count for price, count in book.bids(side)}
+        for side in (Side.YES, Side.NO)
+    }
+
+
+@contextlib.asynccontextmanager
+async def _running(manager: KalshiWebSocket) -> AsyncIterator[list[WsEvent]]:
+    events: list[WsEvent] = []
+
+    async def pump() -> None:
+        async for event in manager.events():
+            events.append(event)
+
+    task = asyncio.create_task(pump())
+    try:
+        yield events
+    finally:
+        manager.close()
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+def _run(scenario: Callable[[Signer, Ed25519PrivateKey], Coroutine[Any, Any, None]]) -> None:
+    key = Ed25519PrivateKey.generate()
+    asyncio.run(scenario(Signer("test-key", key), key))
+
+
+def test_snapshot_then_deltas_build_the_book() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            manager = KalshiWebSocket(server.url, signer, [TICKER], backoff=FAST)
+            async with _running(manager):
+                await wait_until(lambda: manager.is_synced(TICKER))
+                book = manager.books[TICKER]
+                assert book.best_bid(Side.YES) == Price("0.42")
+                assert book.best_ask(Side.YES) == Price("0.45")  # $1 - best NO bid 0.55
+                await server.push_delta(TICKER, "yes", "0.4200", "-10.00")  # level removed
+                await server.push_delta(TICKER, "no", "0.5700", "3.50")  # fractional count
+                await wait_until(lambda: _client_view(manager) == server.truth(TICKER))
+                assert book.best_bid(Side.YES) == Price("0.40")
+                assert book.best_ask(Side.YES) == Price("0.43")
+
+    _run(scenario)
+
+
+def test_reconnects_resubscribes_and_resyncs_after_disconnect() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            manager = KalshiWebSocket(server.url, signer, [TICKER], backoff=FAST)
+            async with _running(manager) as events:
+                await wait_until(lambda: manager.is_synced(TICKER))
+                await server.push_delta(TICKER, "yes", "0.4100", "7.00")
+                await wait_until(lambda: _client_view(manager) == server.truth(TICKER))
+
+                await server.drop_all()
+                # The book changes while the client may be offline: it must not miss it.
+                await server.push_delta(TICKER, "yes", "0.4000", "-25.00")
+                await server.push_delta(TICKER, "no", "0.5600", "2.00")
+
+                await wait_until(
+                    lambda: (
+                        manager.connections == 2
+                        and manager.is_synced(TICKER)
+                        and _client_view(manager) == server.truth(TICKER)
+                    )
+                )
+                assert server.accepted_handshakes == 2  # re-signed with a fresh timestamp
+                assert server.subscribe_count() == 2  # resubscribed after reconnect
+                assert any(isinstance(e, ConnectionChanged) and not e.connected for e in events)
+
+    _run(scenario)
+
+
+def test_book_is_marked_unsynced_while_disconnected() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            # A long backoff keeps the client offline long enough to observe it.
+            manager = KalshiWebSocket(
+                server.url, signer, [TICKER], backoff=Backoff(base=0.5, cap=0.5)
+            )
+            async with _running(manager) as events:
+                await wait_until(lambda: manager.is_synced(TICKER))
+                await server.drop_all()
+                await wait_until(
+                    lambda: any(
+                        isinstance(e, ConnectionChanged) and not e.connected for e in events
+                    )
+                )
+                assert not manager.is_synced(TICKER)
+                await wait_until(lambda: manager.is_synced(TICKER))
+
+    _run(scenario)
+
+
+def test_sequence_gap_triggers_snapshot_request() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            manager = KalshiWebSocket(server.url, signer, [TICKER], backoff=FAST)
+            async with _running(manager) as events:
+                await wait_until(lambda: manager.is_synced(TICKER))
+                await server.push_delta(TICKER, "yes", "0.4300", "4.00", skip_seq=True)
+                await wait_until(
+                    lambda: (
+                        server.snapshot_requests() == 1
+                        and manager.is_synced(TICKER)
+                        and _client_view(manager) == server.truth(TICKER)
+                    )
+                )
+                assert manager.connections == 1  # recovered without reconnecting
+                assert any(isinstance(e, Resyncing) for e in events)
+                # Later deltas apply normally on the resynced book.
+                await server.push_delta(TICKER, "yes", "0.4300", "-1.00")
+                await wait_until(lambda: _client_view(manager) == server.truth(TICKER))
+
+    _run(scenario)
+
+
+def test_reconnects_if_snapshot_never_arrives_after_gap() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            manager = KalshiWebSocket(
+                server.url, signer, [TICKER], backoff=FAST, resync_timeout=0.2
+            )
+            async with _running(manager):
+                await wait_until(lambda: manager.is_synced(TICKER))
+                server.ignore_snapshot_requests = True
+                await server.push_delta(TICKER, "no", "0.5500", "1.00", skip_seq=True)
+                await wait_until(lambda: manager.connections == 2, timeout=5)
+                await wait_until(
+                    lambda: (
+                        manager.is_synced(TICKER) and _client_view(manager) == server.truth(TICKER)
+                    )
+                )
+
+    _run(scenario)
+
+
+def test_bad_signature_is_an_auth_error_not_a_retry_loop() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        wrong = Signer("test-key", Ed25519PrivateKey.generate())
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            manager = KalshiWebSocket(server.url, wrong, [TICKER], backoff=FAST)
+            with pytest.raises(KalshiAuthError):
+                async for _ in manager.events():
+                    pass
+            assert server.rejected_handshakes == 1
+
+    _run(scenario)

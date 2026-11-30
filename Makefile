@@ -8,7 +8,7 @@ COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
 SERVICE ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<12}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -55,3 +55,6 @@ migrate-down: ## Roll back the most recent migration
 
 revision: ## New migration from model changes: make revision MSG="add x"
 	uv run alembic revision --autogenerate -m "$(MSG)"
+
+demo-order: ## Place and cancel one order on the Kalshi DEMO exchange (needs a demo key)
+	uv run python -m kalshi_client.demo_place_cancel
