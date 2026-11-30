@@ -7,7 +7,8 @@ What it does:
 1. Refuses to run unless ``KALSHI_ENV=demo``. The demo URL is also hard-coded,
    so this script can never reach production.
 2. Checks the exchange status and shows your demo balance.
-3. Picks an open market (or uses ``--ticker``).
+3. Picks an open market on an exchange shard that holds your balance
+   (Kalshi tracks balances per shard), or uses ``--ticker``.
 4. Places 1 contract: buy YES at $0.01, post-only, good-till-canceled. That is
    far below the market, so it rests on the book instead of filling.
 5. Confirms it is resting, cancels it, and confirms it is canceled.
@@ -31,7 +32,14 @@ from common.enums import Action, KalshiEnv, Side
 from common.logs import configure_logging
 from common.money import Price
 from kalshi_client.errors import KalshiError, KalshiNotFound
-from kalshi_client.models import KalshiOrderStatus, Market, Order, TimeInForce, build_order_request
+from kalshi_client.models import (
+    Balance,
+    KalshiOrderStatus,
+    Market,
+    Order,
+    TimeInForce,
+    build_order_request,
+)
 from kalshi_client.rest import KalshiRestClient
 from kalshi_client.signer import Signer
 
@@ -60,22 +68,33 @@ def _client_for_demo(settings: Settings) -> KalshiRestClient:
     return KalshiRestClient(DEMO_REST_URL, signer)  # demo URL hard-coded on purpose
 
 
-def _suitable(market: Market) -> bool:
+def _suitable(market: Market, balance: Balance) -> bool:
     # A post-only bid at $0.01 must not cross: skip markets whose YES ask is at or below it.
     ask = market.yes_ask_dollars
-    return ask is None or ask > Price("0.02")
+    if ask is not None and ask <= Price("0.02"):
+        return False
+    # Balances are per exchange shard: the order can only use its market's shard.
+    return balance.shard_balance(market.exchange_index) >= ORDER_PRICE.dollars
 
 
-async def _pick_market(client: KalshiRestClient, ticker: str | None) -> Market:
+async def _pick_market(client: KalshiRestClient, ticker: str | None, balance: Balance) -> Market:
     if ticker:
         market = await client.get_market(ticker)
         if market.status not in ("active", "open"):
             raise DemoScriptError(f"market {ticker} is not open (status {market.status})")
+        if balance.shard_balance(market.exchange_index) < ORDER_PRICE.dollars:
+            raise DemoScriptError(
+                f"market {ticker} is on exchange shard {market.exchange_index}, "
+                "where your demo balance is too low; pick a market on a funded shard"
+            )
         return market
     async for market in client.iter_markets(status="open", limit=200):
-        if _suitable(market):
+        if _suitable(market, balance):
             return market
-    raise DemoScriptError("no open demo market found; pass --ticker")
+    funded = [s.exchange_index for s in balance.balance_breakdown if s.balance > 0]
+    raise DemoScriptError(
+        f"no open demo market on a funded exchange shard (funded: {funded}); pass --ticker"
+    )
 
 
 async def _wait_for_status(
@@ -111,7 +130,7 @@ async def place_and_cancel(
     if not (status.exchange_active and status.trading_active):
         raise DemoScriptError("demo exchange is not trading right now; try again later")
     balance = await client.get_balance()
-    market = await _pick_market(client, ticker)
+    market = await _pick_market(client, ticker, balance)
 
     cid = client_order_id or uuid.uuid4()
     request = build_order_request(
@@ -123,6 +142,7 @@ async def place_and_cancel(
         client_order_id=cid,
         time_in_force=TimeInForce.GOOD_TILL_CANCELED,
         post_only=True,
+        exchange_index=market.exchange_index,
     )
     created = await client.create_order(request)
     try:
@@ -136,6 +156,7 @@ async def place_and_cancel(
         "environment": "demo",
         "balance_cents": balance.balance,
         "market": market.ticker,
+        "exchange_index": market.exchange_index,
         "order_id": created.order_id,
         "client_order_id": str(cid),
         "placed": {

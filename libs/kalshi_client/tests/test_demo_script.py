@@ -3,9 +3,11 @@
 import asyncio
 import json
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import structlog
 from tests.fake_kalshi.rest import FakeKalshiRest, no_sleep
 
 from common.config import load_settings
@@ -26,7 +28,9 @@ def test_place_then_cancel_round_trip() -> None:
             return await place_and_cancel(client, sleep=no_sleep, client_order_id=uuid.UUID(int=1))
 
     summary = asyncio.run(scenario())
-    assert summary["market"] == "KXTEST-1"  # skipped the market whose ask is $0.01
+    # Skipped CHEAP (ask $0.01 would cross) and SHARD1 (no balance on exchange shard 1).
+    assert summary["market"] == "KXTEST-1"
+    assert summary["exchange_index"] == 0
     assert summary["status_after_place"] == "resting"
     assert summary["status_after_cancel"] == "canceled"
     assert summary["filled_count"] == "0.00"
@@ -43,6 +47,7 @@ def test_place_then_cancel_round_trip() -> None:
     assert create < cancel
     body = json.loads(fake.requests[create].content)
     assert body["post_only"] is True and body["time_in_force"] == "good_till_canceled"
+    assert body["exchange_index"] == 0  # routed to the funded shard explicitly
 
 
 def test_explicit_ticker(fake_ticker: str = "KXCHOSEN") -> None:
@@ -53,6 +58,18 @@ def test_explicit_ticker(fake_ticker: str = "KXCHOSEN") -> None:
             return await place_and_cancel(client, ticker=fake_ticker, sleep=no_sleep)
 
     assert asyncio.run(scenario())["market"] == fake_ticker
+
+
+def test_explicit_ticker_on_unfunded_shard_is_refused() -> None:
+    fake = FakeKalshiRest()
+
+    async def scenario() -> None:
+        async with fake.client() as client:
+            with pytest.raises(DemoScriptError, match="exchange shard 1"):
+                await place_and_cancel(client, ticker="SHARD1-X", sleep=no_sleep)
+
+    asyncio.run(scenario())
+    assert not any(r.method == "POST" for r in fake.requests)  # no order attempted
 
 
 def test_cancels_even_if_status_check_fails() -> None:
@@ -91,6 +108,16 @@ def test_demo_url_is_hard_coded() -> None:
     assert DEMO_REST_URL == "https://external-api.demo.kalshi.co/trade-api/v2"
 
 
+@pytest.fixture
+def restore_logging() -> Iterator[None]:
+    # main() configures logging globally (pointing at pytest's captured stderr);
+    # reset it so later tests don't write to a closed stream.
+    yield
+    structlog.reset_defaults()
+    structlog.contextvars.clear_contextvars()
+
+
+@pytest.mark.usefixtures("restore_logging")
 def test_main_reports_missing_key_file_cleanly(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from common.enums import Action, MarketStatus, Side
 from common.money import Price
 from kalshi_client.models import (
+    Balance,
     BookSide,
     Market,
     Order,
@@ -108,3 +109,30 @@ def test_order_parses_fixed_point_fields() -> None:
     assert order.outcome_side is Side.NO and order.book_side is BookSide.ASK
     assert order.fill_count_fp == Decimal("0.50")
     assert order.maker_fees_dollars == Decimal("0.000125")  # exact, beyond 4 places
+
+
+def test_balance_per_exchange_shard() -> None:
+    balance = Balance.model_validate(
+        {
+            "balance": 10000,
+            "balance_breakdown": [
+                {"exchange_index": 0, "balance": "100.0000"},
+                {"exchange_index": 1, "balance": "0.0000"},
+            ],
+        }
+    )
+    assert balance.shard_balance(0) == Decimal("100.0000")
+    assert balance.shard_balance(1) == 0
+    assert balance.shard_balance(7) == 0  # unlisted shard: nothing available
+
+
+def test_market_exchange_index_and_order_routing() -> None:
+    market = Market.model_validate(
+        {"ticker": "T", "event_ticker": "E", "status": "active", "exchange_index": 2}
+    )
+    assert market.exchange_index == 2
+    req = build_order_request(
+        ticker="T", side=Side.YES, action=Action.BUY, price=Price("0.01"), count=1,
+        client_order_id=uuid.uuid4(), exchange_index=market.exchange_index,
+    )  # fmt: skip
+    assert req.to_body()["exchange_index"] == 2

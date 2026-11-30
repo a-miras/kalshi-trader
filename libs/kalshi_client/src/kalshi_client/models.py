@@ -44,6 +44,7 @@ __all__ = [
     "OrderbookLevel",
     "RestOrderbook",
     "SelfTradePrevention",
+    "ShardBalance",
     "TimeInForce",
     "build_order_request",
     "format_count",
@@ -99,11 +100,25 @@ class ExchangeStatus(_KalshiModel):
     exchange_estimated_resume_time: str | None = None
 
 
+class ShardBalance(_KalshiModel):
+    exchange_index: int
+    balance: Dollars
+
+
 class Balance(_KalshiModel):
     balance: int
-    """Available balance in cents (legacy integer field)."""
+    """Available balance in cents (legacy integer field), summed over shards."""
     balance_dollars: Dollars | None = None
     portfolio_value: int | None = None
+    balance_breakdown: tuple[ShardBalance, ...] = ()
+    """Balance per exchange shard. An order can only use its market's shard balance."""
+
+    def shard_balance(self, exchange_index: int) -> Decimal:
+        """Dollars available on one exchange shard (0 if not listed)."""
+        for shard in self.balance_breakdown:
+            if shard.exchange_index == exchange_index:
+                return shard.balance
+        return Decimal(0)
 
 
 # --------------------------------------------------------------------- markets
@@ -146,6 +161,8 @@ class Market(_KalshiModel):
     last_price_dollars: Price | None = None
     result: str | None = None
     rules_primary: str | None = None
+    exchange_index: int = 0
+    """Which exchange shard the market trades on; orders draw on that shard's balance."""
 
     def normalized_status(self) -> MarketStatus:
         return normalize_market_status(self.status)
@@ -228,6 +245,8 @@ class CreateOrderRequest(BaseModel):
     cancel_order_on_pause: bool = False
     order_group_id: str | None = None
     subaccount: int = 0
+    exchange_index: int | None = None
+    """The market's exchange shard; omit to let Kalshi route it."""
 
     def to_body(self) -> dict[str, Any]:
         return self.model_dump(mode="json", exclude_none=True)
@@ -244,6 +263,7 @@ def build_order_request(
     time_in_force: TimeInForce = TimeInForce.GOOD_TILL_CANCELED,
     post_only: bool = False,
     order_group_id: str | None = None,
+    exchange_index: int | None = None,
 ) -> CreateOrderRequest:
     """Translate (side, action, price of that side) into a V2 YES-leg order.
 
@@ -263,6 +283,7 @@ def build_order_request(
         client_order_id=str(client_order_id),
         post_only=post_only,
         order_group_id=order_group_id,
+        exchange_index=exchange_index,
     )
 
 

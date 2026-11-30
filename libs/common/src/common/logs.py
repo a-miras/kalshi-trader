@@ -75,11 +75,31 @@ def configure_logging(
 
 
 def get_logger(name: str | None = None) -> FilteringBoundLogger:
-    """Return a logger. ``name`` (usually ``__name__``) is added as ``logger``."""
-    logger = structlog.get_logger()
-    if name is not None:
-        logger = logger.bind(logger=name)
-    return cast(FilteringBoundLogger, logger)
+    """Return a logger. ``name`` (usually ``__name__``) is added as ``logger``.
+
+    Safe to call at import time: the logger stays lazy and picks up whatever
+    :func:`configure_logging` sets later. (Calling ``.bind()`` here would fix
+    the configuration at import time, before the service configured it.)
+    """
+    if name is None:
+        return cast(FilteringBoundLogger, structlog.get_logger())
+    return cast(FilteringBoundLogger, _NamedLogger(name))
+
+
+class _NamedLogger:
+    """Binds ``logger=<name>`` at call time, so the current configuration applies.
+
+    (``logger`` is a reserved keyword of ``structlog.get_logger``, so it can't be
+    passed as a lazy initial value.)
+    """
+
+    __slots__ = ("_name",)
+
+    def __init__(self, name: str) -> None:
+        self._name = name
+
+    def __getattr__(self, attr: str) -> object:
+        return getattr(structlog.get_logger().bind(logger=self._name), attr)
 
 
 def bind_correlation_id(correlation_id: UUID | str) -> None:

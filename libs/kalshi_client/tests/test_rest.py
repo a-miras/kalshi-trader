@@ -34,10 +34,12 @@ def test_reads_are_parsed_into_exact_types(fake_rest: FakeKalshiRest) -> None:
             status = await client.get_exchange_status()
             assert status.trading_active
             balance = await client.get_balance()
-            assert balance.balance_dollars == Decimal("1000.0000")
+            assert balance.balance_dollars == Decimal("100.0000")
+            assert balance.shard_balance(0) == Decimal("100.0000")
             page = await client.get_markets(status="open")
-            assert page.markets[1].yes_ask_dollars == Price("0.43")
-            assert page.markets[1].normalized_status() is MarketStatus.OPEN
+            assert page.markets[2].yes_ask_dollars == Price("0.43")
+            assert page.markets[2].normalized_status() is MarketStatus.OPEN
+            assert page.markets[1].exchange_index == 1
             book = await client.get_orderbook("KXTEST-1")
             assert book.yes[-1].price == Price("0.42")  # ascending: best bid last
             assert book.no[0].count == Decimal("5.00")

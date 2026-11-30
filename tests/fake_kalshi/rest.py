@@ -78,16 +78,30 @@ class FakeKalshiRest:
         if path == "/exchange/status":
             return httpx.Response(200, json={"exchange_active": True, "trading_active": True})
         if path == "/portfolio/balance":
-            return httpx.Response(200, json={"balance": 100000, "balance_dollars": "1000.0000"})
+            # Like the real demo: the whole balance sits on exchange shard 0.
+            return httpx.Response(
+                200,
+                json={
+                    "balance": 10000,
+                    "balance_dollars": "100.0000",
+                    "balance_breakdown": [
+                        {"exchange_index": 0, "balance": "100.0000"},
+                        {"exchange_index": 1, "balance": "0.0000"},
+                    ],
+                },
+            )
         if path == "/markets":
             return httpx.Response(
                 200,
                 json={
                     "markets": [
                         {"ticker": "CHEAP", "event_ticker": "E", "status": "active",
-                         "yes_ask_dollars": "0.0100", "new_field": 1},
+                         "yes_ask_dollars": "0.0100", "new_field": 1, "exchange_index": 0},
+                        {"ticker": "SHARD1", "event_ticker": "E", "status": "active",
+                         "yes_ask_dollars": "0.5000", "exchange_index": 1},
                         {"ticker": "KXTEST-1", "event_ticker": "E", "status": "active",
-                         "yes_bid_dollars": "0.4000", "yes_ask_dollars": "0.4300"},
+                         "yes_bid_dollars": "0.4000", "yes_ask_dollars": "0.4300",
+                         "exchange_index": 0},
                     ],
                     "cursor": "",
                 },
@@ -100,9 +114,12 @@ class FakeKalshiRest:
             )  # fmt: skip
         if path.startswith("/markets/"):
             ticker = path.split("/")[2]
+            shard = 1 if ticker.startswith("SHARD1") else 0
             return httpx.Response(
-                200, json={"market": {"ticker": ticker, "event_ticker": "E", "status": "active"}}
-            )
+                200,
+                json={"market": {"ticker": ticker, "event_ticker": "E", "status": "active",
+                                 "exchange_index": shard}},
+            )  # fmt: skip
         if path == "/portfolio/events/orders" and request.method == "POST":
             body = json.loads(request.content)
             order_id = f"ord-{len(self.orders) + 1}"
