@@ -1,0 +1,66 @@
+[project]
+name = "kalshi-trader"
+version = "0.1.0"
+description = "Event-driven trading system for Kalshi prediction markets."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = ["common"]
+
+[tool.uv]
+# The root is a workspace container, not an installable package.
+package = false
+
+[tool.uv.workspace]
+# Add each library and service here as its work package creates it.
+members = ["libs/common"]
+
+[tool.uv.sources]
+common = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["libs/*/src", "services/*/src", "tests"]
+
+[tool.ruff.format]
+# Docs show contracts exactly as written; don't reformat their code blocks.
+exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "C4",   # flake8-comprehensions
+    "DTZ",  # flake8-datetimez: no naive datetimes
+    "T20",  # flake8-print: use logging, not print
+    "RUF",  # ruff-specific rules
+]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["libs/common/src", "tests"]
+warn_unreachable = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests", "libs", "services"]
+addopts = ["--strict-markers", "--strict-config", "-ra"]
+markers = [
+    "integration: needs running infrastructure (Postgres, Redis) or external services",
+]
