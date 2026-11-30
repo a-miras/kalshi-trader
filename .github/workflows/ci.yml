@@ -29,11 +29,19 @@ jobs:
       - run: make test
 
   compose:
-    name: Infrastructure (make up)
+    name: Infrastructure (make up, migrate up/down)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Compose's default local credentials (no .env in CI).
+      DATABASE_URL: postgresql+asyncpg://kalshi:kalshi-local-dev@localhost:5432/kalshi
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --all-packages --locked
       - name: Start Postgres/TimescaleDB and Redis
         run: make up
       - name: TimescaleDB extension is installed
@@ -43,6 +51,24 @@ jobs:
             "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'" | grep -E '^[0-9]+\.'
       - name: Redis answers PING
         run: docker compose -f infra/docker-compose.yml exec -T redis redis-cli ping | grep -q PONG
+      - name: Migrate up on the clean database
+        run: make migrate
+      - name: All 17 tables and 3 hypertables exist
+        run: |
+          psql_q() { docker compose -f infra/docker-compose.yml exec -T postgres psql -U kalshi -d kalshi -tAc "$1"; }
+          tables=$(psql_q "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'alembic_version'")
+          hypertables=$(psql_q "SELECT count(*) FROM timescaledb_information.hypertables")
+          echo "tables=$tables hypertables=$hypertables"
+          test "$tables" = "17" && test "$hypertables" = "3"
+      - name: Migrate down to an empty schema
+        run: |
+          psql_q() { docker compose -f infra/docker-compose.yml exec -T postgres psql -U kalshi -d kalshi -tAc "$1"; }
+          uv run alembic downgrade base
+          left=$(psql_q "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'alembic_version'")
+          echo "tables left: $left"
+          test "$left" = "0"
+      - name: Migrate up again
+        run: make migrate
       - name: Container logs on failure
         if: failure()
         run: docker compose -f infra/docker-compose.yml logs

@@ -5,7 +5,10 @@ description = "Event-driven trading system for Kalshi prediction markets."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
-dependencies = ["common"]
+dependencies = [
+    "alembic>=1.20.1",
+    "common",
+]
 
 [tool.uv]
 # The root is a workspace container, not an installable package.
@@ -22,15 +25,17 @@ common = { workspace = true }
 dev = [
     "hypothesis>=6.170.26",
     "mypy>=2.4.1",
+    "psycopg[binary]>=3.3.9",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["libs/*/src", "services/*/src", "tests"]
+src = ["libs/*/src", "services/*/src", "tests", "migrations"]
 
 [tool.ruff.format]
 # Docs show contracts exactly as written; don't reformat their code blocks.
@@ -55,9 +60,13 @@ select = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["libs/common/src", "libs/common/tests", "tests"]
+files = ["libs/common/src", "libs/common/tests", "tests", "migrations"]
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
