@@ -8,6 +8,7 @@ license = "MIT"
 dependencies = [
     "alembic>=1.20.1",
     "common",
+    "kalshi-client",
 ]
 
 [tool.uv]
@@ -16,10 +17,11 @@ package = false
 
 [tool.uv.workspace]
 # Add each library and service here as its work package creates it.
-members = ["libs/common"]
+members = ["libs/common", "libs/kalshi_client"]
 
 [tool.uv.sources]
 common = { workspace = true }
+kalshi-client = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -60,7 +62,14 @@ select = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["libs/common/src", "libs/common/tests", "tests", "migrations"]
+files = [
+    "libs/common/src",
+    "libs/common/tests",
+    "libs/kalshi_client/src",
+    "libs/kalshi_client/tests",
+    "tests",
+    "migrations",
+]
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
@@ -77,6 +86,8 @@ warn_required_dynamic_aliases = true
 [tool.pytest.ini_options]
 testpaths = ["tests", "libs", "services"]
 addopts = ["--strict-markers", "--strict-config", "-ra", "--import-mode=importlib"]
+# The repo root on sys.path, so tests can import shared fakes from the `tests` package.
+pythonpath = ["."]
 markers = [
     "integration: needs running infrastructure (Postgres, Redis) or external services",
 ]

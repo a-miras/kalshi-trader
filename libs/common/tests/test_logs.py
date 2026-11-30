@@ -72,3 +72,16 @@ def test_level_filtering() -> None:
 def test_unknown_level_is_rejected() -> None:
     with pytest.raises(ValueError, match="unknown log level"):
         configure_logging("api", level="LOUD")
+
+
+def test_logger_created_before_configure_follows_later_configuration() -> None:
+    """Modules create loggers at import time, before the service configures logging."""
+    early = get_logger("early")  # e.g. a module-level `log = get_logger(__name__)`
+    out = io.StringIO()
+    configure_logging("api", level="WARNING", stream=out)
+    early.info("hidden")
+    early.warning("shown", detail=1)
+    [line] = _lines(out)  # JSON, filtered at WARNING
+    assert line["event"] == "shown"
+    assert line["logger"] == "early"
+    assert line["service"] == "api"
