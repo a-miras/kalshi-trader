@@ -1,0 +1,45 @@
+# Developer shortcuts. Recipes are single commands so they run the same under
+# GNU make on Linux, macOS and Windows.
+
+COMPOSE_FILE := infra/docker-compose.yml
+# Pass .env to Compose only when it exists, so `make up` works on a fresh clone.
+ENV_FILE := $(if $(wildcard .env),--env-file .env,)
+COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
+SERVICE ?=
+
+.DEFAULT_GOAL := help
+.PHONY: help install up down ps logs lint fmt typecheck test check
+
+help: ## List available targets
+	@uv run --no-sync python -c "import re; [print(f'{m[0]:<12}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
+
+install: ## Install Python and all dependencies into .venv
+	uv sync --all-packages
+
+up: ## Start Postgres/TimescaleDB and Redis; wait until healthy
+	$(COMPOSE) up -d --wait
+
+down: ## Stop containers (data volumes are kept)
+	$(COMPOSE) down
+
+ps: ## Show container status
+	$(COMPOSE) ps
+
+logs: ## Follow logs: make logs SERVICE=postgres
+	$(COMPOSE) logs -f --tail=200 $(SERVICE)
+
+lint: ## Lint and check formatting (ruff)
+	uv run ruff check .
+	uv run ruff format --check .
+
+fmt: ## Auto-fix lint issues and format code
+	uv run ruff check --fix .
+	uv run ruff format .
+
+typecheck: ## Static type check (mypy --strict)
+	uv run mypy
+
+test: ## Run the test suite (pytest)
+	uv run pytest
+
+check: lint typecheck test ## Everything CI runs on code

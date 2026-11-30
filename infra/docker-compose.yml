@@ -1,0 +1,45 @@
+# Local and CI infrastructure. Run it with `make up` from the repo root.
+# Application services and the dashboard are added by their own work packages.
+name: kalshi-trader
+
+services:
+  postgres:
+    # PostgreSQL 16 with the TimescaleDB extension preinstalled. The image's init
+    # script runs CREATE EXTENSION timescaledb in POSTGRES_DB on first start.
+    image: timescale/timescaledb:2.32.1-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kalshi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kalshi-local-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-kalshi}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Check over TCP: during first-run init Postgres listens only on a local socket,
+      # so a socket check would report healthy before init scripts finish.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    # Event bus (Redis Streams) and cache. Append-only file so streams survive restarts.
+    image: redis:8.12.0-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  redisdata:
