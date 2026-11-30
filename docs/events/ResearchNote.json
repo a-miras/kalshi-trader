@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "LLM research output for one market.",
+  "properties": {
+    "as_of": {
+      "description": "Latest information time the note is based on.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "cost": {
+      "description": "LLM spend for this note, counted against the daily budget.",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+      "title": "Cost",
+      "type": "string"
+    },
+    "llm_model": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Llm Model",
+      "type": "string"
+    },
+    "market_ticker": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "title": "Market Ticker",
+      "type": "string"
+    },
+    "note_id": {
+      "format": "uuid",
+      "title": "Note Id",
+      "type": "string"
+    },
+    "probability": {
+      "description": "Researched probability of YES.",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^\\d+(\\.\\d{1,4})?$",
+      "title": "Probability",
+      "type": "string"
+    },
+    "rationale": {
+      "minLength": 1,
+      "title": "Rationale",
+      "type": "string"
+    },
+    "sources": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Sources",
+      "type": "array"
+    }
+  },
+  "required": [
+    "note_id",
+    "market_ticker",
+    "probability",
+    "rationale",
+    "llm_model",
+    "cost",
+    "as_of"
+  ],
+  "title": "ResearchNote",
+  "type": "object"
+}

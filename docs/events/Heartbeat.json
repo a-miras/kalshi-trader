@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "Source": {
+      "description": "The service that produced an event.",
+      "enum": [
+        "ingester",
+        "signals",
+        "research",
+        "engine",
+        "strategy",
+        "risk",
+        "execution",
+        "portfolio",
+        "api",
+        "scheduler",
+        "backtest"
+      ],
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Liveness signal. The watchdog cancels all orders if execution or risk go quiet.",
+  "properties": {
+    "detail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Detail"
+    },
+    "instance": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Instance",
+      "type": "string"
+    },
+    "service": {
+      "$ref": "#/$defs/Source"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "degraded"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "service",
+    "instance",
+    "started_at",
+    "status"
+  ],
+  "title": "Heartbeat",
+  "type": "object"
+}

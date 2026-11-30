@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "MarketStatus": {
+      "description": "Lifecycle of a market, normalized from Kalshi's market and lifecycle data.",
+      "enum": [
+        "unopened",
+        "open",
+        "paused",
+        "closed",
+        "determined",
+        "settled"
+      ],
+      "title": "MarketStatus",
+      "type": "string"
+    },
+    "Side": {
+      "description": "Contract side. A YES contract pays $1 if the market resolves YES.",
+      "enum": [
+        "yes",
+        "no"
+      ],
+      "title": "Side",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A market changed lifecycle state.",
+  "properties": {
+    "exchange_ts": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Exchange Ts"
+    },
+    "market_ticker": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "title": "Market Ticker",
+      "type": "string"
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Side"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Winning side once determined or settled."
+    },
+    "status": {
+      "$ref": "#/$defs/MarketStatus"
+    }
+  },
+  "required": [
+    "market_ticker",
+    "status"
+  ],
+  "title": "MarketStatusChanged",
+  "type": "object"
+}

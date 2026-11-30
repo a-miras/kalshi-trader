@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "Action": {
+      "description": "Order action.",
+      "enum": [
+        "buy",
+        "sell"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "Side": {
+      "description": "Contract side. A YES contract pays $1 if the market resolves YES.",
+      "enum": [
+        "yes",
+        "no"
+      ],
+      "title": "Side",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One execution of one of our orders.",
+  "properties": {
+    "action": {
+      "$ref": "#/$defs/Action"
+    },
+    "client_order_id": {
+      "format": "uuid",
+      "title": "Client Order Id",
+      "type": "string"
+    },
+    "count": {
+      "exclusiveMinimum": 0,
+      "title": "Count",
+      "type": "integer"
+    },
+    "exchange_order_id": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Exchange Order Id",
+      "type": "string"
+    },
+    "exchange_ts": {
+      "format": "date-time",
+      "title": "Exchange Ts",
+      "type": "string"
+    },
+    "fee": {
+      "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+      "title": "Fee",
+      "type": "string"
+    },
+    "fill_id": {
+      "description": "Exchange trade id. Unique, used to deduplicate.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Fill Id",
+      "type": "string"
+    },
+    "is_taker": {
+      "title": "Is Taker",
+      "type": "boolean"
+    },
+    "market_ticker": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "title": "Market Ticker",
+      "type": "string"
+    },
+    "price": {
+      "description": "Contract price in dollars between 0 and 1, fixed-point string",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^\\d+(\\.\\d{1,4})?$",
+      "title": "Price",
+      "type": "string"
+    },
+    "side": {
+      "$ref": "#/$defs/Side"
+    }
+  },
+  "required": [
+    "fill_id",
+    "client_order_id",
+    "exchange_order_id",
+    "market_ticker",
+    "side",
+    "action",
+    "price",
+    "count",
+    "fee",
+    "is_taker",
+    "exchange_ts"
+  ],
+  "title": "Fill",
+  "type": "object"
+}
