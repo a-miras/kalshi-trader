@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - name: Install dependencies (fails if uv.lock is stale)
+        run: uv sync --all-packages --locked
+      - run: make lint
+      - run: make typecheck
+      - run: make test
+
+  compose:
+    name: Infrastructure (make up)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Start Postgres/TimescaleDB and Redis
+        run: make up
+      - name: TimescaleDB extension is installed
+        run: |
+          docker compose -f infra/docker-compose.yml exec -T postgres \
+            psql -U kalshi -d kalshi -tAc \
+            "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'" | grep -E '^[0-9]+\.'
+      - name: Redis answers PING
+        run: docker compose -f infra/docker-compose.yml exec -T redis redis-cli ping | grep -q PONG
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose -f infra/docker-compose.yml logs
+      - name: Stop
+        if: always()
+        run: make down
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
