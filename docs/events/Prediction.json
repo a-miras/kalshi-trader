@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A model's probability that a market resolves YES.",
+  "properties": {
+    "as_of": {
+      "description": "Time of the newest input used. The prediction knows nothing after this.",
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "expires_at": {
+      "description": "After this the prediction is stale and must not be traded on.",
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "market_ticker": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "title": "Market Ticker",
+      "type": "string"
+    },
+    "model": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Model",
+      "type": "string"
+    },
+    "model_version": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Model Version",
+      "type": "string"
+    },
+    "prediction_id": {
+      "format": "uuid",
+      "title": "Prediction Id",
+      "type": "string"
+    },
+    "probability": {
+      "description": "Probability between 0 and 1 as a fixed-point string",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^\\d+(\\.\\d{1,4})?$",
+      "title": "Probability",
+      "type": "string"
+    }
+  },
+  "required": [
+    "prediction_id",
+    "market_ticker",
+    "model",
+    "model_version",
+    "probability",
+    "as_of",
+    "expires_at"
+  ],
+  "title": "Prediction",
+  "type": "object"
+}

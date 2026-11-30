@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "JsonValue": {}
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Outside data as fetched, stored with both fetch time and validity time.",
+  "properties": {
+    "fetched_at": {
+      "description": "When we fetched it. Backtests may only use signals fetched before the decision time.",
+      "format": "date-time",
+      "title": "Fetched At",
+      "type": "string"
+    },
+    "name": {
+      "description": "What was fetched, e.g. ``hourly_forecast``.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "provider": {
+      "description": "Provider plugin name, e.g. ``nws``.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Provider",
+      "type": "string"
+    },
+    "signal_id": {
+      "format": "uuid",
+      "title": "Signal Id",
+      "type": "string"
+    },
+    "subject": {
+      "description": "What it is about, e.g. a station id such as ``KNYC``.",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Subject",
+      "type": "string"
+    },
+    "valid_from": {
+      "description": "Start of the period the data describes.",
+      "format": "date-time",
+      "title": "Valid From",
+      "type": "string"
+    },
+    "valid_to": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Valid To"
+    },
+    "values": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "description": "Provider-specific data. Not money, so plain JSON numbers are fine.",
+      "title": "Values",
+      "type": "object"
+    }
+  },
+  "required": [
+    "signal_id",
+    "provider",
+    "name",
+    "subject",
+    "fetched_at",
+    "valid_from",
+    "values"
+  ],
+  "title": "RawSignal",
+  "type": "object"
+}

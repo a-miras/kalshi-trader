@@ -1,0 +1,82 @@
+{
+  "description": "Event types on the Redis Streams bus. Each message is an Envelope whose payload matches the listed schema. Money, prices and probabilities are strings with up to 4 decimal places.",
+  "envelope": "Envelope.json",
+  "events": {
+    "alert": {
+      "payload": "Alert.json",
+      "stream": "sys.alerts"
+    },
+    "book.updated": {
+      "payload": "Book.json",
+      "stream": "md.books"
+    },
+    "decision": {
+      "payload": "Decision.json",
+      "stream": "strat.decisions"
+    },
+    "fill": {
+      "payload": "Fill.json",
+      "stream": "exec.fills"
+    },
+    "heartbeat": {
+      "payload": "Heartbeat.json",
+      "stream": "sys.heartbeats"
+    },
+    "intent.approved": {
+      "payload": "IntentApproved.json",
+      "stream": "risk.approved"
+    },
+    "intent.rejected": {
+      "payload": "IntentRejected.json",
+      "stream": "risk.rejected"
+    },
+    "market.status": {
+      "payload": "MarketStatusChanged.json",
+      "stream": "md.status"
+    },
+    "order.canceled": {
+      "payload": "OrderUpdate.json",
+      "stream": "exec.orders"
+    },
+    "order.executed": {
+      "payload": "OrderUpdate.json",
+      "stream": "exec.orders"
+    },
+    "order.rejected": {
+      "payload": "OrderUpdate.json",
+      "stream": "exec.orders"
+    },
+    "order.resting": {
+      "payload": "OrderUpdate.json",
+      "stream": "exec.orders"
+    },
+    "order.submitted": {
+      "payload": "OrderUpdate.json",
+      "stream": "exec.orders"
+    },
+    "position": {
+      "payload": "Position.json",
+      "stream": "portfolio.positions"
+    },
+    "prediction": {
+      "payload": "Prediction.json",
+      "stream": "model.predictions"
+    },
+    "research.note": {
+      "payload": "ResearchNote.json",
+      "stream": "sig.research"
+    },
+    "signal.raw": {
+      "payload": "RawSignal.json",
+      "stream": "sig.raw"
+    },
+    "trade.intent": {
+      "payload": "Intent.json",
+      "stream": "strat.intents"
+    },
+    "trade.public": {
+      "payload": "PublicTrade.json",
+      "stream": "md.trades"
+    }
+  }
+}

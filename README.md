@@ -186,7 +186,7 @@ All configuration comes from environment variables (validated by `pydantic-setti
 | `NWS_USER_AGENT` | `kalshi-trader (contact)` | Required by api.weather.gov |
 | `ALERT_WEBHOOK_URL` | | Discord or Telegram |
 | `DASHBOARD_PUBLIC_DEMO` | `false` | Read-only public mode, see policy below |
-| `RISK_*` | see `libs/common/config.py` | Limits; defaults below |
+| `RISK_*` | see `libs/common/src/common/config.py` | Limits; defaults below |
 
 Kalshi endpoints (from the official docs):
 

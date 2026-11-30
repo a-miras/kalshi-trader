@@ -20,6 +20,7 @@ common = { workspace = true }
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.26",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
@@ -54,13 +55,19 @@ select = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["libs/common/src", "tests"]
+files = ["libs/common/src", "libs/common/tests", "tests"]
+plugins = ["pydantic.mypy"]
 warn_unreachable = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 testpaths = ["tests", "libs", "services"]
-addopts = ["--strict-markers", "--strict-config", "-ra"]
+addopts = ["--strict-markers", "--strict-config", "-ra", "--import-mode=importlib"]
 markers = [
     "integration: needs running infrastructure (Postgres, Redis) or external services",
 ]

@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "PriceLevel": {
+      "additionalProperties": false,
+      "description": "One price level of a book side: resting bids totalling ``count`` contracts.",
+      "properties": {
+        "count": {
+          "exclusiveMinimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "price": {
+          "description": "Contract price in dollars between 0 and 1, fixed-point string",
+          "examples": [
+            "0.5600"
+          ],
+          "pattern": "^\\d+(\\.\\d{1,4})?$",
+          "title": "Price",
+          "type": "string"
+        }
+      },
+      "required": [
+        "price",
+        "count"
+      ],
+      "title": "PriceLevel",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Full order book for one market (top levels, best first).\n\nKalshi's book shows bids only. The best YES ask is $1 minus the best NO bid.",
+  "properties": {
+    "exchange_ts": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Time the exchange reported, if any.",
+      "title": "Exchange Ts"
+    },
+    "market_ticker": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "title": "Market Ticker",
+      "type": "string"
+    },
+    "no_bids": {
+      "items": {
+        "$ref": "#/$defs/PriceLevel"
+      },
+      "title": "No Bids",
+      "type": "array"
+    },
+    "received_ts": {
+      "description": "Time the ingester received the update. Use this for freshness checks.",
+      "format": "date-time",
+      "title": "Received Ts",
+      "type": "string"
+    },
+    "seq": {
+      "description": "Exchange sequence number of the last applied update.",
+      "minimum": 0,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "yes_bids": {
+      "items": {
+        "$ref": "#/$defs/PriceLevel"
+      },
+      "title": "Yes Bids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "market_ticker",
+    "seq",
+    "yes_bids",
+    "no_bids",
+    "received_ts"
+  ],
+  "title": "Book",
+  "type": "object"
+}

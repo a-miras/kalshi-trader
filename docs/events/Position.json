@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Current holding in one market.",
+  "properties": {
+    "as_of": {
+      "format": "date-time",
+      "title": "As Of",
+      "type": "string"
+    },
+    "average_price": {
+      "anyOf": [
+        {
+          "description": "Contract price in dollars between 0 and 1, fixed-point string",
+          "examples": [
+            "0.5600"
+          ],
+          "pattern": "^\\d+(\\.\\d{1,4})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Average entry price of the side held; None when flat.",
+      "title": "Average Price"
+    },
+    "cost_basis": {
+      "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+      "title": "Cost Basis",
+      "type": "string"
+    },
+    "fees_paid": {
+      "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+      "title": "Fees Paid",
+      "type": "string"
+    },
+    "market_ticker": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "title": "Market Ticker",
+      "type": "string"
+    },
+    "position": {
+      "description": "Signed contract count: positive is YES, negative is NO, 0 is flat.",
+      "title": "Position",
+      "type": "integer"
+    },
+    "realized_pnl": {
+      "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+      "title": "Realized Pnl",
+      "type": "string"
+    }
+  },
+  "required": [
+    "market_ticker",
+    "position",
+    "cost_basis",
+    "realized_pnl",
+    "fees_paid",
+    "as_of"
+  ],
+  "title": "Position",
+  "type": "object"
+}
