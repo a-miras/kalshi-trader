@@ -1,0 +1,151 @@
+{
+  "$defs": {
+    "DecisionOutcome": {
+      "description": "What a strategy decided for a market. Skips are recorded too.",
+      "enum": [
+        "trade",
+        "skip"
+      ],
+      "title": "DecisionOutcome",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A strategy's decision for a market, recorded for trades and skips alike.",
+  "properties": {
+    "decision_id": {
+      "format": "uuid",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "edge": {
+      "anyOf": [
+        {
+          "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+          "examples": [
+            "0.5600"
+          ],
+          "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Edge per contract after fees (may be negative for skips).",
+      "title": "Edge"
+    },
+    "fee": {
+      "anyOf": [
+        {
+          "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+          "examples": [
+            "0.5600"
+          ],
+          "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Estimated fee per contract at that price.",
+      "title": "Fee"
+    },
+    "intent_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Set for trades; the intent sent to the risk engine.",
+      "title": "Intent Id"
+    },
+    "market_ticker": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "title": "Market Ticker",
+      "type": "string"
+    },
+    "model_probability": {
+      "anyOf": [
+        {
+          "description": "Probability between 0 and 1 as a fixed-point string",
+          "examples": [
+            "0.5600"
+          ],
+          "pattern": "^\\d+(\\.\\d{1,4})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Probability"
+    },
+    "outcome": {
+      "$ref": "#/$defs/DecisionOutcome"
+    },
+    "prediction_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prediction Id"
+    },
+    "price": {
+      "anyOf": [
+        {
+          "description": "Contract price in dollars between 0 and 1, fixed-point string",
+          "examples": [
+            "0.5600"
+          ],
+          "pattern": "^\\d+(\\.\\d{1,4})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Price the strategy evaluated.",
+      "title": "Price"
+    },
+    "reason": {
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "strategy": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Strategy",
+      "type": "string"
+    }
+  },
+  "required": [
+    "decision_id",
+    "strategy",
+    "market_ticker",
+    "outcome",
+    "reason"
+  ],
+  "title": "Decision",
+  "type": "object"
+}

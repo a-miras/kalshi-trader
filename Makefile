@@ -8,7 +8,7 @@ COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
 SERVICE ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<12}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -43,3 +43,6 @@ test: ## Run the test suite (pytest)
 	uv run pytest
 
 check: lint typecheck test ## Everything CI runs on code
+
+schemas: ## Export event JSON Schemas to docs/events
+	uv run python -m common.schema_export docs/events

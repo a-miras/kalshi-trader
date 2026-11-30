@@ -1,0 +1,99 @@
+{
+  "$defs": {
+    "Mode": {
+      "description": "Trading mode. Only market data source and execution adapter differ between modes.",
+      "enum": [
+        "backtest",
+        "demo",
+        "paper",
+        "live"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "Source": {
+      "description": "The service that produced an event.",
+      "enum": [
+        "ingester",
+        "signals",
+        "research",
+        "engine",
+        "strategy",
+        "risk",
+        "execution",
+        "portfolio",
+        "api",
+        "scheduler",
+        "backtest"
+      ],
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "correlation_id": {
+      "description": "Shared by every event that stems from the same original trigger.",
+      "format": "uuid",
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "mode": {
+      "$ref": "#/$defs/Mode"
+    },
+    "payload": {
+      "description": "Event payload; its schema is given by the event type (see index.json)",
+      "type": "object"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "alert",
+        "book.updated",
+        "decision",
+        "fill",
+        "heartbeat",
+        "intent.approved",
+        "intent.rejected",
+        "market.status",
+        "order.canceled",
+        "order.executed",
+        "order.rejected",
+        "order.resting",
+        "order.submitted",
+        "position",
+        "prediction",
+        "research.note",
+        "signal.raw",
+        "trade.intent",
+        "trade.public"
+      ],
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "ts",
+    "source",
+    "mode",
+    "correlation_id",
+    "payload"
+  ],
+  "title": "Envelope",
+  "type": "object"
+}

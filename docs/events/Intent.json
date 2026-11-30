@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "Action": {
+      "description": "Order action.",
+      "enum": [
+        "buy",
+        "sell"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "Side": {
+      "description": "Contract side. A YES contract pays $1 if the market resolves YES.",
+      "enum": [
+        "yes",
+        "no"
+      ],
+      "title": "Side",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A strategy's request to trade. Only the risk engine can approve it.",
+  "properties": {
+    "action": {
+      "$ref": "#/$defs/Action"
+    },
+    "count": {
+      "exclusiveMinimum": 0,
+      "title": "Count",
+      "type": "integer"
+    },
+    "expected_edge": {
+      "description": "Expected edge per contract after fees, in dollars.",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+      "title": "Expected Edge",
+      "type": "string"
+    },
+    "intent_id": {
+      "format": "uuid",
+      "title": "Intent Id",
+      "type": "string"
+    },
+    "limit_price": {
+      "description": "Contract price in dollars between 0 and 1, fixed-point string",
+      "examples": [
+        "0.5600"
+      ],
+      "pattern": "^\\d+(\\.\\d{1,4})?$",
+      "title": "Limit Price",
+      "type": "string"
+    },
+    "market_ticker": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "title": "Market Ticker",
+      "type": "string"
+    },
+    "model_probability": {
+      "anyOf": [
+        {
+          "description": "Probability between 0 and 1 as a fixed-point string",
+          "examples": [
+            "0.5600"
+          ],
+          "pattern": "^\\d+(\\.\\d{1,4})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Probability"
+    },
+    "post_only": {
+      "description": "True for a resting (maker) order that must not take liquidity.",
+      "title": "Post Only",
+      "type": "boolean"
+    },
+    "prediction_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prediction Id"
+    },
+    "reason": {
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "side": {
+      "$ref": "#/$defs/Side"
+    },
+    "strategy": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Strategy",
+      "type": "string"
+    }
+  },
+  "required": [
+    "intent_id",
+    "strategy",
+    "market_ticker",
+    "side",
+    "action",
+    "limit_price",
+    "count",
+    "post_only",
+    "expected_edge",
+    "reason"
+  ],
+  "title": "Intent",
+  "type": "object"
+}
