@@ -8,7 +8,7 @@ COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
 SERVICE ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<12}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -46,3 +46,12 @@ check: lint typecheck test ## Everything CI runs on code
 
 schemas: ## Export event JSON Schemas to docs/events
 	uv run python -m common.schema_export docs/events
+
+migrate: ## Apply database migrations (uses DATABASE_URL from env or .env)
+	uv run alembic upgrade head
+
+migrate-down: ## Roll back the most recent migration
+	uv run alembic downgrade -1
+
+revision: ## New migration from model changes: make revision MSG="add x"
+	uv run alembic revision --autogenerate -m "$(MSG)"
