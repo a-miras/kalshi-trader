@@ -1,5 +1,7 @@
 # Developer shortcuts. Recipes are single commands so they run the same under
-# GNU make on Linux, macOS and Windows.
+# GNU make on Linux, macOS and Windows. Tools run as `python -m <tool>` rather than
+# through .venv console-script launchers (alembic.exe, pytest.exe, ...), which Windows
+# Smart App Control can block.
 
 COMPOSE_FILE := infra/docker-compose.yml
 # Pass .env to Compose only when it exists, so `make up` works on a fresh clone.
@@ -30,18 +32,18 @@ logs: ## Follow logs: make logs SERVICE=postgres
 	$(COMPOSE) logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
-	uv run ruff check .
-	uv run ruff format --check .
+	uv run python -m ruff check .
+	uv run python -m ruff format --check .
 
 fmt: ## Auto-fix lint issues and format code
-	uv run ruff check --fix .
-	uv run ruff format .
+	uv run python -m ruff check --fix .
+	uv run python -m ruff format .
 
 typecheck: ## Static type check (mypy --strict)
-	uv run mypy
+	uv run python -m mypy
 
 test: ## Run the test suite (pytest)
-	uv run pytest
+	uv run python -m pytest
 
 check: lint typecheck test ## Everything CI runs on code
 
@@ -49,13 +51,13 @@ schemas: ## Export event JSON Schemas to docs/events
 	uv run python -m common.schema_export docs/events
 
 migrate: ## Apply database migrations (uses DATABASE_URL from env or .env)
-	uv run alembic upgrade head
+	uv run python -m alembic upgrade head
 
 migrate-down: ## Roll back the most recent migration
-	uv run alembic downgrade -1
+	uv run python -m alembic downgrade -1
 
 revision: ## New migration from model changes: make revision MSG="add x"
-	uv run alembic revision --autogenerate -m "$(MSG)"
+	uv run python -m alembic revision --autogenerate -m "$(MSG)"
 
 demo-order: ## Place and cancel one order on the Kalshi DEMO exchange (needs a demo key)
 	uv run python -m kalshi_client.demo_place_cancel
