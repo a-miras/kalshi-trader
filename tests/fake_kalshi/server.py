@@ -8,12 +8,15 @@ the client end to end:
 * ``subscribe`` to ``orderbook_delta`` answers ``subscribed``, then one
   ``orderbook_snapshot`` per market; every message on the subscription has a
   contiguous ``seq``;
-* ``update_subscription`` with ``get_snapshot`` re-sends snapshots.
+* ``update_subscription`` with ``get_snapshot`` re-sends snapshots;
+* ``subscribe`` to ``trade`` (per market) and ``market_lifecycle_v2`` (global)
+  answers ``subscribed`` with its own ``sid`` and ``seq`` counter.
 
 Test controls: :meth:`push_delta` (optionally skipping a ``seq`` to simulate
-lost messages), :meth:`drop_all` (kill every connection), and
-``ignore_snapshot_requests``. The server keeps the true book, so tests can
-compare the client's copy with it.
+lost messages), :meth:`push_trade`, :meth:`push_lifecycle`, :meth:`drop_all`
+(kill every connection), and ``ignore_snapshot_requests``. Every trade is also
+kept in :attr:`FakeKalshiServer.trades` so a fake REST API can serve backfills.
+The server keeps the true book, so tests can compare the client's copy with it.
 """
 
 from __future__ import annotations
@@ -36,6 +39,8 @@ from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
 WS_PATH = "/trade-api/ws/v2"
+GLOBAL_CHANNELS = {"market_lifecycle_v2"}  # Kalshi doesn't filter these by market
+OTHER_CHANNELS = {"trade"} | GLOBAL_CHANNELS
 Book = dict[str, dict[str, Decimal]]  # side -> price string -> count
 
 
@@ -45,6 +50,20 @@ class _Client:
     sid: int | None = None
     seq: int = 0
     tickers: list[str] = field(default_factory=list)
+    # Other channels: channel -> sid, sid -> last seq, channel -> tickers (None = all).
+    channel_sids: dict[str, int] = field(default_factory=dict)
+    channel_seq: dict[int, int] = field(default_factory=dict)
+    channel_tickers: dict[str, list[str] | None] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class FakeTrade:
+    trade_id: str
+    ticker: str
+    yes_price: str
+    count: str
+    taker_side: str
+    ts_ms: int
 
 
 class FakeKalshiServer:
@@ -59,6 +78,7 @@ class FakeKalshiServer:
         self.accepted_handshakes = 0
         self.rejected_handshakes = 0
         self.ignore_snapshot_requests = False
+        self.trades: list[FakeTrade] = []
         self._server: Server | None = None
         self._next_sid = 1
 
@@ -140,6 +160,20 @@ class FakeKalshiServer:
             )
             for ticker in client.tickers:
                 await self._snapshot(client, ticker)
+        elif cmd == "subscribe" and set(params.get("channels", [])) <= OTHER_CHANNELS:
+            for channel in params["channels"]:
+                sid = self._next_sid
+                self._next_sid += 1
+                client.channel_sids[channel] = sid
+                client.channel_seq[sid] = 0
+                client.channel_tickers[channel] = (
+                    None if channel in GLOBAL_CHANNELS else list(params.get("market_tickers", []))
+                )
+                await self._send(
+                    client,
+                    {"id": cid, "type": "subscribed", "msg": {"channel": channel, "sid": sid}},
+                    with_seq=False,
+                )
         elif cmd == "update_subscription" and params.get("action") == "get_snapshot":
             if self.ignore_snapshot_requests:
                 return
@@ -207,6 +241,72 @@ class FakeKalshiServer:
         for client in list(self.clients):
             if client.sid is not None and ticker in client.tickers:
                 await self._send(client, dict(message), skip=1 if skip_seq else 0)
+
+    async def _broadcast(
+        self, channel: str, ticker: str, message: dict[str, Any], *, skip_seq: bool
+    ) -> None:
+        for client in list(self.clients):
+            sid = client.channel_sids.get(channel)
+            tickers = client.channel_tickers.get(channel)
+            if sid is None or (tickers is not None and ticker not in tickers):
+                continue
+            client.channel_seq[sid] += 2 if skip_seq else 1
+            out = {**message, "sid": sid, "seq": client.channel_seq[sid]}
+            out["sending_ts_ms"] = time.time_ns() // 1_000_000
+            await client.connection.send(json.dumps(out))
+
+    async def push_trade(
+        self,
+        ticker: str,
+        yes_price: str,
+        count: str,
+        taker_side: str = "yes",
+        *,
+        broadcast: bool = True,
+        skip_seq: bool = False,
+    ) -> FakeTrade:
+        """Record a public trade and (unless ``broadcast`` is False) send it on ``trade``.
+
+        ``broadcast=False`` simulates a trade the client missed, for example while
+        disconnected; it is still served by the REST trade history.
+        """
+        trade = FakeTrade(
+            trade_id=f"trade-{len(self.trades) + 1}",
+            ticker=ticker,
+            yes_price=yes_price,
+            count=count,
+            taker_side=taker_side,
+            ts_ms=time.time_ns() // 1_000_000,
+        )
+        self.trades.append(trade)
+        if broadcast:
+            no_price = format(Decimal(1) - Decimal(yes_price), ".4f")
+            message = {
+                "type": "trade",
+                "msg": {
+                    "trade_id": trade.trade_id,
+                    "market_ticker": ticker,
+                    "yes_price_dollars": yes_price,
+                    "no_price_dollars": no_price,
+                    "count_fp": count,
+                    "taker_side": taker_side,
+                    "taker_outcome_side": taker_side,
+                    "taker_book_side": "bid" if taker_side == "yes" else "ask",
+                    "is_block_trade": False,
+                    "ts": trade.ts_ms // 1000,
+                    "ts_ms": trade.ts_ms,
+                },
+            }
+            await self._broadcast("trade", ticker, message, skip_seq=skip_seq)
+        return trade
+
+    async def push_lifecycle(self, ticker: str, event_type: str, **fields: Any) -> None:
+        """Send a ``market_lifecycle_v2`` message, e.g. ``event_type="determined"``."""
+        message = {
+            "type": "market_lifecycle_v2",
+            "msg": {"market_ticker": ticker, "event_type": event_type, **fields},
+        }
+        await self._broadcast("market_lifecycle_v2", ticker, message, skip_seq=False)
 
     async def drop_all(self) -> None:
         """Close every connection, as if Kalshi restarted or the network blipped."""

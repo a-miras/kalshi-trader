@@ -14,7 +14,13 @@ from common.money import Price
 from kalshi_client.errors import KalshiAuthError
 from kalshi_client.rate_limit import Backoff
 from kalshi_client.signer import Signer
-from kalshi_client.ws import ConnectionChanged, KalshiWebSocket, Resyncing, WsEvent
+from kalshi_client.ws import (
+    ChannelMessage,
+    ConnectionChanged,
+    KalshiWebSocket,
+    Resyncing,
+    WsEvent,
+)
 from tests.fake_kalshi.server import FakeKalshiServer, wait_until
 
 TICKER = "KXHIGHNY-26DEC01-B45.5"
@@ -180,5 +186,34 @@ def test_bad_signature_is_an_auth_error_not_a_retry_loop() -> None:
                 async for _ in manager.events():
                     pass
             assert server.rejected_handshakes == 1
+
+    _run(scenario)
+
+
+def test_extra_and_global_channels_are_subscribed() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            manager = KalshiWebSocket(
+                server.url,
+                signer,
+                [TICKER],
+                extra_channels=["trade"],
+                global_channels=["market_lifecycle_v2"],
+                backoff=FAST,
+            )
+            async with _running(manager) as events:
+                await wait_until(lambda: manager.is_synced(TICKER))
+                await wait_until(lambda: server.subscribe_count() == 3)
+                await server.push_trade(TICKER, "0.4200", "1.00")
+                await server.push_lifecycle("ANY-MARKET", "activated")
+                await wait_until(
+                    lambda: (
+                        {e.type for e in events if isinstance(e, ChannelMessage)}
+                        == {"trade", "market_lifecycle_v2"}
+                    )
+                )
+            subscribes = [c["params"] for c in server.commands if c["cmd"] == "subscribe"]
+            assert subscribes[1] == {"channels": ["trade"], "market_tickers": [TICKER]}
+            assert subscribes[2] == {"channels": ["market_lifecycle_v2"]}  # no market filter
 
     _run(scenario)

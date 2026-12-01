@@ -6,9 +6,10 @@ COMPOSE_FILE := infra/docker-compose.yml
 ENV_FILE := $(if $(wildcard .env),--env-file .env,)
 COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
 SERVICE ?=
+MINUTES ?= 60
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<12}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -58,3 +59,12 @@ revision: ## New migration from model changes: make revision MSG="add x"
 
 demo-order: ## Place and cancel one order on the Kalshi DEMO exchange (needs a demo key)
 	uv run python -m kalshi_client.demo_place_cancel
+
+seed: ## Sync series/events/markets from Kalshi into the database (INGESTER_SERIES)
+	uv run python -m ingester sync
+
+ingester: ## Run the market data ingester in the foreground (Ctrl+C stops it)
+	uv run python -m ingester run
+
+book-check: ## Run the ingester, then report how often local books matched REST: make book-check MINUTES=60
+	uv run python -m ingester verify --minutes $(MINUTES)

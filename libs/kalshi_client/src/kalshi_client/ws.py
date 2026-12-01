@@ -3,9 +3,10 @@
 How it works:
 
 1. Connect with signed headers (``GET /trade-api/ws/v2``).
-2. Subscribe to ``orderbook_delta`` for the configured markets (plus any extra
-   channels). Kalshi sends an ``orderbook_snapshot`` per market, then
-   ``orderbook_delta`` messages.
+2. Subscribe to ``orderbook_delta`` for the configured markets, plus any extra
+   per-market channels (such as ``trade``) and global channels that take no
+   market filter (such as ``market_lifecycle_v2``). Kalshi sends an
+   ``orderbook_snapshot`` per market, then ``orderbook_delta`` messages.
 3. Every message on a subscription carries ``seq``, which must increase by
    exactly 1. A gap means messages were lost, so the affected books are marked
    unsynced and a fresh snapshot is requested (``update_subscription`` with
@@ -119,6 +120,7 @@ class KalshiWebSocket:
         market_tickers: Sequence[str],
         *,
         extra_channels: Sequence[str] = (),
+        global_channels: Sequence[str] = (),
         backoff: Backoff | None = None,
         resync_timeout: float = 5.0,
         max_reconnects: int | None = None,
@@ -132,6 +134,9 @@ class KalshiWebSocket:
         self._signer = signer
         self.market_tickers = tuple(dict.fromkeys(market_tickers))
         self.extra_channels = tuple(extra_channels)
+        """Channels subscribed for ``market_tickers`` only."""
+        self.global_channels = tuple(global_channels)
+        """Channels that don't accept a market filter; they cover every market."""
         self.books: dict[str, LocalOrderbook] = {t: LocalOrderbook(t) for t in self.market_tickers}
         self._backoff = backoff or Backoff()
         self._resync_timeout = resync_timeout
@@ -223,6 +228,8 @@ class KalshiWebSocket:
                     "market_tickers": list(self.market_tickers),
                 },
             )
+        if self.global_channels:
+            await self._send(ws, state, "subscribe", {"channels": list(self.global_channels)})
         while True:
             raw = await self._recv(ws, state)
             try:
