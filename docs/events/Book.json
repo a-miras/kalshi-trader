@@ -5,9 +5,13 @@
       "description": "One price level of a book side: resting bids totalling ``count`` contracts.",
       "properties": {
         "count": {
-          "exclusiveMinimum": 0,
+          "description": "Contract count as a fixed-point decimal string with up to 2 places",
+          "examples": [
+            "10.00"
+          ],
+          "pattern": "^-?\\d+(\\.\\d{1,2})?$",
           "title": "Count",
-          "type": "integer"
+          "type": "string"
         },
         "price": {
           "description": "Contract price in dollars between 0 and 1, fixed-point string",
