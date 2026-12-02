@@ -35,6 +35,8 @@ __all__ = [
     "CreateOrderRequest",
     "CreateOrderResponse",
     "Dollars",
+    "Event",
+    "EventsPage",
     "ExchangeStatus",
     "KalshiOrderStatus",
     "Market",
@@ -44,8 +46,11 @@ __all__ = [
     "OrderbookLevel",
     "RestOrderbook",
     "SelfTradePrevention",
+    "Series",
     "ShardBalance",
     "TimeInForce",
+    "Trade",
+    "TradesPage",
     "build_order_request",
     "format_count",
     "normalize_market_status",
@@ -89,6 +94,17 @@ Dollars = Annotated[Decimal, BeforeValidator(_exact_decimal)]
 
 class _KalshiModel(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class _KalshiRecord(BaseModel):
+    """A reference-data object whose unknown fields are kept, so the full API object
+    can be stored as fetched (``raw`` columns) and new fields aren't lost."""
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    def raw(self) -> dict[str, Any]:
+        """Every field, known or not, as JSON-ready values."""
+        return self.model_dump(mode="json", exclude_none=False)
 
 
 # --------------------------------------------------------------------- exchange and portfolio
@@ -145,12 +161,22 @@ def normalize_market_status(status: str) -> MarketStatus:
         raise ValueError(f"unknown Kalshi market status {status!r}") from None
 
 
-class Market(_KalshiModel):
+class Series(_KalshiRecord):
+    """``GET /series/{series_ticker}`` → ``series``: a recurring market template."""
+
+    ticker: str
+    title: str
+    category: str | None = None
+    frequency: str | None = None
+
+
+class Market(_KalshiRecord):
     ticker: str
     event_ticker: str
     status: str
     """Kalshi's raw status; see :meth:`normalized_status`."""
     title: str | None = None
+    subtitle: str | None = None
     yes_sub_title: str | None = None
     open_time: AwareDatetime | None = None
     close_time: AwareDatetime | None = None
@@ -160,7 +186,9 @@ class Market(_KalshiModel):
     no_ask_dollars: Price | None = None
     last_price_dollars: Price | None = None
     result: str | None = None
+    """``"yes"`` or ``"no"`` once determined; empty before."""
     rules_primary: str | None = None
+    rules_secondary: str | None = None
     exchange_index: int = 0
     """Which exchange shard the market trades on; orders draw on that shard's balance."""
 
@@ -170,6 +198,50 @@ class Market(_KalshiModel):
 
 class MarketsPage(_KalshiModel):
     markets: tuple[Market, ...] = ()
+    cursor: str | None = None
+
+
+class Event(_KalshiRecord):
+    """``GET /events`` item: one instance of a series, often a set of brackets."""
+
+    event_ticker: str
+    series_ticker: str
+    title: str
+    sub_title: str | None = None
+    category: str | None = None
+    mutually_exclusive: bool = False
+    strike_date: AwareDatetime | None = None
+    markets: tuple[Market, ...] = ()
+    """Present when requested with ``with_nested_markets=true``."""
+
+
+class EventsPage(_KalshiModel):
+    events: tuple[Event, ...] = ()
+    cursor: str | None = None
+
+
+class Trade(_KalshiModel):
+    """``GET /markets/trades`` item: one trade on the public tape."""
+
+    trade_id: str
+    ticker: str
+    count_fp: ContractCount
+    yes_price_dollars: Price
+    taker_outcome_side: Side | None = None
+    taker_side: Side | None = None
+    """Deprecated by Kalshi in favour of ``taker_outcome_side``; used as a fallback."""
+    created_time: AwareDatetime
+
+    def taker(self) -> Side:
+        """The side the taker bought."""
+        side = self.taker_outcome_side or self.taker_side
+        if side is None:
+            raise ValueError(f"trade {self.trade_id} has no taker side")
+        return side
+
+
+class TradesPage(_KalshiModel):
+    trades: tuple[Trade, ...] = ()
     cursor: str | None = None
 
 

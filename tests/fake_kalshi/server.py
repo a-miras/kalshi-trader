@@ -8,12 +8,20 @@ the client end to end:
 * ``subscribe`` to ``orderbook_delta`` answers ``subscribed``, then one
   ``orderbook_snapshot`` per market; every message on the subscription has a
   contiguous ``seq``;
-* ``update_subscription`` with ``get_snapshot`` re-sends snapshots.
+* ``update_subscription`` with ``get_snapshot`` re-sends snapshots;
+* ``subscribe`` to ``trade`` (per market) and ``market_lifecycle_v2`` (global)
+  answers ``subscribed`` with its own ``sid`` and ``seq`` counter.
+
+Like Kalshi, every book change carries the exchange ``clock`` (one counter for
+the whole exchange), and a snapshot includes every change with a clock at or
+below its own. Real Kalshi can deliver a market's snapshot slightly out of
+order with its deltas; :meth:`race_next_snapshot` reproduces that.
 
 Test controls: :meth:`push_delta` (optionally skipping a ``seq`` to simulate
-lost messages), :meth:`drop_all` (kill every connection), and
-``ignore_snapshot_requests``. The server keeps the true book, so tests can
-compare the client's copy with it.
+lost messages), :meth:`push_trade`, :meth:`push_lifecycle`, :meth:`drop_all`
+(kill every connection), and ``ignore_snapshot_requests``. Every trade is also
+kept in :attr:`FakeKalshiServer.trades` so a fake REST API can serve backfills.
+The server keeps the true book, so tests can compare the client's copy with it.
 """
 
 from __future__ import annotations
@@ -36,6 +44,8 @@ from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
 WS_PATH = "/trade-api/ws/v2"
+GLOBAL_CHANNELS = {"market_lifecycle_v2"}  # Kalshi doesn't filter these by market
+OTHER_CHANNELS = {"trade"} | GLOBAL_CHANNELS
 Book = dict[str, dict[str, Decimal]]  # side -> price string -> count
 
 
@@ -45,6 +55,20 @@ class _Client:
     sid: int | None = None
     seq: int = 0
     tickers: list[str] = field(default_factory=list)
+    # Other channels: channel -> sid, sid -> last seq, channel -> tickers (None = all).
+    channel_sids: dict[str, int] = field(default_factory=dict)
+    channel_seq: dict[int, int] = field(default_factory=dict)
+    channel_tickers: dict[str, list[str] | None] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class FakeTrade:
+    trade_id: str
+    ticker: str
+    yes_price: str
+    count: str
+    taker_side: str
+    ts_ms: int
 
 
 class FakeKalshiServer:
@@ -59,6 +83,10 @@ class FakeKalshiServer:
         self.accepted_handshakes = 0
         self.rejected_handshakes = 0
         self.ignore_snapshot_requests = False
+        self.trades: list[FakeTrade] = []
+        self.clock = 0
+        """Exchange clock: increases by 1 on every book change."""
+        self._races: dict[str, tuple[str, list[tuple[str, str, str]]]] = {}
         self._server: Server | None = None
         self._next_sid = 1
 
@@ -139,12 +167,26 @@ class FakeKalshiServer:
                 with_seq=False,
             )
             for ticker in client.tickers:
-                await self._snapshot(client, ticker)
+                await self._send_snapshot(client, ticker)
+        elif cmd == "subscribe" and set(params.get("channels", [])) <= OTHER_CHANNELS:
+            for channel in params["channels"]:
+                sid = self._next_sid
+                self._next_sid += 1
+                client.channel_sids[channel] = sid
+                client.channel_seq[sid] = 0
+                client.channel_tickers[channel] = (
+                    None if channel in GLOBAL_CHANNELS else list(params.get("market_tickers", []))
+                )
+                await self._send(
+                    client,
+                    {"id": cid, "type": "subscribed", "msg": {"channel": channel, "sid": sid}},
+                    with_seq=False,
+                )
         elif cmd == "update_subscription" and params.get("action") == "get_snapshot":
             if self.ignore_snapshot_requests:
                 return
             for ticker in params.get("market_tickers", client.tickers):
-                await self._snapshot(client, ticker)
+                await self._send_snapshot(client, ticker)
         else:
             await self._send(
                 client,
@@ -152,19 +194,65 @@ class FakeKalshiServer:
                 with_seq=False,
             )
 
-    async def _snapshot(self, client: _Client, ticker: str) -> None:
-        book = self.books.get(ticker, {"yes": {}, "no": {}})
+    async def _send_snapshot(self, client: _Client, ticker: str) -> None:
+        race = self._races.pop(ticker, None)
+        if race is None:
+            await self._snapshot(client, ticker, self.books.get(ticker), self.clock)
+            return
+        kind, changes = race
+        if kind == "deltas_first":
+            # Kalshi builds the snapshot, then newer changes overtake it on the wire:
+            # their deltas arrive first, then the (older) snapshot.
+            stale = {side: dict(levels) for side, levels in self.books[ticker].items()}
+            stale_clock = self.clock
+            for side, price, delta in changes:
+                await self._send(client, self._apply_change(ticker, side, price, delta))
+            await self._snapshot(client, ticker, stale, stale_clock)
+        else:  # "deltas_after": the snapshot already includes deltas that arrive after it
+            messages = [
+                self._apply_change(ticker, side, price, delta) for side, price, delta in changes
+            ]
+            await self._snapshot(client, ticker, self.books[ticker], self.clock)
+            for message in messages:
+                await self._send(client, message)
+
+    async def _snapshot(self, client: _Client, ticker: str, book: Book | None, clock: int) -> None:
+        book = book or {"yes": {}, "no": {}}
 
         def levels(side: str) -> list[list[str]]:
             ordered = sorted(book.get(side, {}).items(), key=lambda kv: Decimal(kv[0]))
             return [[price, format(count, ".2f")] for price, count in ordered]
 
-        msg: dict[str, Any] = {"market_ticker": ticker, "market_id": "", "clock": 0}
+        msg: dict[str, Any] = {"market_ticker": ticker, "market_id": "", "clock": clock}
         if levels("yes"):
             msg["yes_dollars_fp"] = levels("yes")
         if levels("no"):
             msg["no_dollars_fp"] = levels("no")
         await self._send(client, {"type": "orderbook_snapshot", "msg": msg})
+
+    def _apply_change(self, ticker: str, side: str, price: str, delta: str) -> dict[str, Any]:
+        """Change the true book, advance the clock, and return the delta message."""
+        levels = self.books.setdefault(ticker, {"yes": {}, "no": {}}).setdefault(side, {})
+        new = levels.get(price, Decimal(0)) + Decimal(delta)
+        if new < 0:
+            raise ValueError("fake server: delta would make the level negative")
+        if new == 0:
+            levels.pop(price, None)
+        else:
+            levels[price] = new
+        self.clock += 1
+        return {
+            "type": "orderbook_delta",
+            "msg": {
+                "market_ticker": ticker,
+                "market_id": "",
+                "clock": self.clock,
+                "price_dollars": price,
+                "delta_fp": delta,
+                "side": side,
+                "ts_ms": time.time_ns() // 1_000_000,
+            },
+        }
 
     async def _send(
         self, client: _Client, message: dict[str, Any], *, with_seq: bool = True, skip: int = 0
@@ -184,29 +272,87 @@ class FakeKalshiServer:
 
         ``skip_seq`` jumps the sequence number, as if a message had been lost.
         """
-        levels = self.books.setdefault(ticker, {"yes": {}, "no": {}}).setdefault(side, {})
-        new = levels.get(price, Decimal(0)) + Decimal(delta)
-        if new < 0:
-            raise ValueError("fake server: delta would make the level negative")
-        if new == 0:
-            levels.pop(price, None)
-        else:
-            levels[price] = new
-        message = {
-            "type": "orderbook_delta",
-            "msg": {
-                "market_ticker": ticker,
-                "market_id": "",
-                "clock": 0,
-                "price_dollars": price,
-                "delta_fp": delta,
-                "side": side,
-                "ts_ms": time.time_ns() // 1_000_000,
-            },
-        }
+        message = self._apply_change(ticker, side, price, delta)
         for client in list(self.clients):
             if client.sid is not None and ticker in client.tickers:
                 await self._send(client, dict(message), skip=1 if skip_seq else 0)
+
+    async def _broadcast(
+        self, channel: str, ticker: str, message: dict[str, Any], *, skip_seq: bool
+    ) -> None:
+        for client in list(self.clients):
+            sid = client.channel_sids.get(channel)
+            tickers = client.channel_tickers.get(channel)
+            if sid is None or (tickers is not None and ticker not in tickers):
+                continue
+            client.channel_seq[sid] += 2 if skip_seq else 1
+            out = {**message, "sid": sid, "seq": client.channel_seq[sid]}
+            out["sending_ts_ms"] = time.time_ns() // 1_000_000
+            await client.connection.send(json.dumps(out))
+
+    async def push_trade(
+        self,
+        ticker: str,
+        yes_price: str,
+        count: str,
+        taker_side: str = "yes",
+        *,
+        broadcast: bool = True,
+        skip_seq: bool = False,
+    ) -> FakeTrade:
+        """Record a public trade and (unless ``broadcast`` is False) send it on ``trade``.
+
+        ``broadcast=False`` simulates a trade the client missed, for example while
+        disconnected; it is still served by the REST trade history.
+        """
+        trade = FakeTrade(
+            trade_id=f"trade-{len(self.trades) + 1}",
+            ticker=ticker,
+            yes_price=yes_price,
+            count=count,
+            taker_side=taker_side,
+            ts_ms=time.time_ns() // 1_000_000,
+        )
+        self.trades.append(trade)
+        if broadcast:
+            no_price = format(Decimal(1) - Decimal(yes_price), ".4f")
+            message = {
+                "type": "trade",
+                "msg": {
+                    "trade_id": trade.trade_id,
+                    "market_ticker": ticker,
+                    "yes_price_dollars": yes_price,
+                    "no_price_dollars": no_price,
+                    "count_fp": count,
+                    "taker_side": taker_side,
+                    "taker_outcome_side": taker_side,
+                    "taker_book_side": "bid" if taker_side == "yes" else "ask",
+                    "is_block_trade": False,
+                    "ts": trade.ts_ms // 1000,
+                    "ts_ms": trade.ts_ms,
+                },
+            }
+            await self._broadcast("trade", ticker, message, skip_seq=skip_seq)
+        return trade
+
+    async def push_lifecycle(self, ticker: str, event_type: str, **fields: Any) -> None:
+        """Send a ``market_lifecycle_v2`` message, e.g. ``event_type="determined"``."""
+        message = {
+            "type": "market_lifecycle_v2",
+            "msg": {"market_ticker": ticker, "event_type": event_type, **fields},
+        }
+        await self._broadcast("market_lifecycle_v2", ticker, message, skip_seq=False)
+
+    def race_next_snapshot(
+        self, ticker: str, changes: list[tuple[str, str, str]], *, deltas_first: bool = True
+    ) -> None:
+        """Make the next snapshot of ``ticker`` race with ``changes`` (side, price, delta).
+
+        ``deltas_first``: the changes happen just after the snapshot is taken, and
+        their deltas reach the client before the snapshot does. Otherwise the
+        changes are already in the snapshot, and their deltas arrive after it.
+        """
+        self._races[ticker] = ("deltas_first" if deltas_first else "deltas_after", changes)
 
     async def drop_all(self) -> None:
         """Close every connection, as if Kalshi restarted or the network blipped."""

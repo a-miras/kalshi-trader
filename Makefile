@@ -1,14 +1,17 @@
 # Developer shortcuts. Recipes are single commands so they run the same under
-# GNU make on Linux, macOS and Windows.
+# GNU make on Linux, macOS and Windows. Tools run as `python -m <tool>` rather than
+# through .venv console-script launchers (alembic.exe, pytest.exe, ...), which Windows
+# Smart App Control can block.
 
 COMPOSE_FILE := infra/docker-compose.yml
 # Pass .env to Compose only when it exists, so `make up` works on a fresh clone.
 ENV_FILE := $(if $(wildcard .env),--env-file .env,)
 COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
 SERVICE ?=
+MINUTES ?= 60
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<12}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -29,18 +32,18 @@ logs: ## Follow logs: make logs SERVICE=postgres
 	$(COMPOSE) logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
-	uv run ruff check .
-	uv run ruff format --check .
+	uv run python -m ruff check .
+	uv run python -m ruff format --check .
 
 fmt: ## Auto-fix lint issues and format code
-	uv run ruff check --fix .
-	uv run ruff format .
+	uv run python -m ruff check --fix .
+	uv run python -m ruff format .
 
 typecheck: ## Static type check (mypy --strict)
-	uv run mypy
+	uv run python -m mypy
 
 test: ## Run the test suite (pytest)
-	uv run pytest
+	uv run python -m pytest
 
 check: lint typecheck test ## Everything CI runs on code
 
@@ -48,13 +51,22 @@ schemas: ## Export event JSON Schemas to docs/events
 	uv run python -m common.schema_export docs/events
 
 migrate: ## Apply database migrations (uses DATABASE_URL from env or .env)
-	uv run alembic upgrade head
+	uv run python -m alembic upgrade head
 
 migrate-down: ## Roll back the most recent migration
-	uv run alembic downgrade -1
+	uv run python -m alembic downgrade -1
 
 revision: ## New migration from model changes: make revision MSG="add x"
-	uv run alembic revision --autogenerate -m "$(MSG)"
+	uv run python -m alembic revision --autogenerate -m "$(MSG)"
 
 demo-order: ## Place and cancel one order on the Kalshi DEMO exchange (needs a demo key)
 	uv run python -m kalshi_client.demo_place_cancel
+
+seed: ## Sync series/events/markets from Kalshi into the database (INGESTER_SERIES)
+	uv run python -m ingester sync
+
+ingester: ## Run the market data ingester in the foreground (Ctrl+C stops it)
+	uv run python -m ingester run
+
+book-check: ## Run the ingester, then report how often local books matched REST: make book-check MINUTES=60
+	uv run python -m ingester verify --minutes $(MINUTES)

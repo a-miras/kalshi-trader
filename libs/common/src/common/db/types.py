@@ -2,10 +2,12 @@
 
 * ``MoneyType``: ``NUMERIC(14, 4)`` ⇄ :class:`common.money.Money`
 * ``PriceType`` / ``ProbabilityType``: ``NUMERIC(5, 4)`` ⇄ ``Price`` / ``Probability``
+* ``CountType``: ``NUMERIC(12, 2)`` ⇄ :class:`common.money.Count` (ADR 0004)
 * ``UtcDateTime``: ``timestamptz``; rejects naive datetimes, returns UTC
 * ``str_enum``: a WP0.2 ``StrEnum`` stored as text with a CHECK constraint
 
-See docs/adr/0001-money-and-price-representation.md and 0002-database-schema.md.
+See docs/adr/0001-money-and-price-representation.md, 0002-database-schema.md and
+0004-fractional-contract-counts.md.
 """
 
 from __future__ import annotations
@@ -18,10 +20,12 @@ from typing import Any
 from sqlalchemy import DateTime, Dialect, Enum, Numeric
 from sqlalchemy.types import TypeDecorator
 
-from common.money import Money, Price, Probability
+from common.money import Count, Money, Price, Probability
 
 __all__ = [
+    "COUNT_PRECISION",
     "MONEY_PRECISION",
+    "CountType",
     "MoneyType",
     "PriceType",
     "ProbabilityType",
@@ -30,6 +34,7 @@ __all__ = [
 ]
 
 MONEY_PRECISION = 14  # up to $9,999,999,999.9999
+COUNT_PRECISION = 12  # up to 9,999,999,999.99 contracts
 
 
 class MoneyType(TypeDecorator[Money]):
@@ -81,6 +86,23 @@ class ProbabilityType(TypeDecorator[Probability]):
 
     def process_result_value(self, value: Any, dialect: Dialect) -> Probability | None:
         return None if value is None else Probability(value)
+
+
+class CountType(TypeDecorator[Count]):
+    """``NUMERIC(12, 2)`` holding a contract :class:`Count` (fractional contracts allowed)."""
+
+    impl = Numeric(COUNT_PRECISION, 2, asdecimal=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: Count | None, dialect: Dialect) -> Decimal | None:
+        if value is None:
+            return None
+        if not isinstance(value, Count):
+            raise TypeError(f"expected Count, got {type(value).__name__}")
+        return value.value
+
+    def process_result_value(self, value: Any, dialect: Dialect) -> Count | None:
+        return None if value is None else Count(value)
 
 
 class UtcDateTime(TypeDecorator[datetime]):

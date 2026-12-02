@@ -45,9 +45,13 @@
       "type": "string"
     },
     "count": {
-      "exclusiveMinimum": 0,
+      "description": "Contract count as a fixed-point decimal string with up to 2 places",
+      "examples": [
+        "10.00"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,2})?$",
       "title": "Count",
-      "type": "integer"
+      "type": "string"
     },
     "exchange_order_id": {
       "anyOf": [
@@ -77,9 +81,13 @@
       "title": "Exchange Ts"
     },
     "filled_count": {
-      "minimum": 0,
+      "description": "May be fractional: a fractional counterparty can partly fill a whole-contract order.",
+      "examples": [
+        "10.00"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,2})?$",
       "title": "Filled Count",
-      "type": "integer"
+      "type": "string"
     },
     "intent_id": {
       "format": "uuid",
@@ -116,9 +124,13 @@
       "title": "Reason"
     },
     "remaining_count": {
-      "minimum": 0,
+      "description": "Contract count as a fixed-point decimal string with up to 2 places",
+      "examples": [
+        "10.00"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,2})?$",
       "title": "Remaining Count",
-      "type": "integer"
+      "type": "string"
     },
     "side": {
       "$ref": "#/$defs/Side"

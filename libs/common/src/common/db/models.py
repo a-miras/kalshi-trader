@@ -6,9 +6,10 @@ event payloads in :mod:`common.events` (for example ``Book`` is the event and
 
 Conventions (ADR 0002):
 
-* Money ``NUMERIC(14,4)``, prices and probabilities ``NUMERIC(5,4)``: read back
-  as :class:`~common.money.Money`, :class:`~common.money.Price` and
-  :class:`~common.money.Probability`. Never floats.
+* Money ``NUMERIC(14,4)``, prices and probabilities ``NUMERIC(5,4)``, contract
+  counts ``NUMERIC(12,2)``: read back as :class:`~common.money.Money`,
+  :class:`~common.money.Price`, :class:`~common.money.Probability` and
+  :class:`~common.money.Count`. Never floats. Counts may be fractional (ADR 0004).
 * Every timestamp is ``timestamptz`` and must be timezone-aware.
 * Enums are text plus a CHECK constraint, using the WP0.2 enum values.
 * Trading tables carry ``mode`` so paper, demo and live data never mix, and
@@ -50,6 +51,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from common.db.types import (
+    CountType,
     MoneyType,
     PriceType,
     ProbabilityType,
@@ -57,7 +59,7 @@ from common.db.types import (
     str_enum,
 )
 from common.enums import Action, DecisionOutcome, MarketStatus, Mode, OrderStatus, Side
-from common.money import Money, Price, Probability
+from common.money import Count, Money, Price, Probability
 
 __all__ = [
     "HYPERTABLES",
@@ -233,7 +235,7 @@ class OrderbookSnapshotRow(Base):
     seq: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     exchange_ts: Mapped[datetime | None] = mapped_column(UtcDateTime())
     yes_bids: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
-    """Levels best first: ``[{"price": "0.4200", "count": 10}, ...]``."""
+    """Levels best first: ``[{"price": "0.4200", "count": "10.00"}, ...]`` (exact strings)."""
     no_bids: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
     best_yes_bid: Mapped[Price | None] = mapped_column(PriceType())
     best_yes_ask: Mapped[Price | None] = mapped_column(PriceType())
@@ -255,7 +257,7 @@ class PublicTradeRow(Base):
     exchange_ts: Mapped[datetime] = mapped_column(UtcDateTime(), primary_key=True)
     market_ticker: Mapped[str] = mapped_column(TICKER, ForeignKey("markets.ticker"), nullable=False)
     yes_price: Mapped[Price] = mapped_column(PriceType(), nullable=False)
-    count: Mapped[int] = mapped_column(Integer, nullable=False)
+    count: Mapped[Count] = mapped_column(CountType(), nullable=False)
     taker_side: Mapped[Side] = mapped_column(str_enum(Side, "taker_side"), nullable=False)
     received_ts: Mapped[datetime] = _created_at()
 
@@ -393,7 +395,7 @@ class DecisionRow(Base):
     intent: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     """The full ``trade.intent`` payload for trades."""
     risk_verdict: Mapped[RiskVerdict | None] = mapped_column(str_enum(RiskVerdict, "risk_verdict"))
-    risk_approved_count: Mapped[int | None] = mapped_column(Integer)
+    risk_approved_count: Mapped[Count | None] = mapped_column(CountType())
     risk_reasons: Mapped[list[Any] | None] = mapped_column(JSONB)
     risk_decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
     correlation_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
@@ -444,9 +446,9 @@ class OrderRow(Base):
     side: Mapped[Side] = mapped_column(str_enum(Side, "side"), nullable=False)
     action: Mapped[Action] = mapped_column(str_enum(Action, "action"), nullable=False)
     limit_price: Mapped[Price] = mapped_column(PriceType(), nullable=False)
-    count: Mapped[int] = mapped_column(Integer, nullable=False)
-    filled_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    remaining_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    count: Mapped[Count] = mapped_column(CountType(), nullable=False)
+    filled_count: Mapped[Count] = mapped_column(CountType(), nullable=False)
+    remaining_count: Mapped[Count] = mapped_column(CountType(), nullable=False)
     post_only: Mapped[bool] = mapped_column(Boolean, nullable=False)
     status: Mapped[OrderStatus] = mapped_column(str_enum(OrderStatus, "status"), nullable=False)
     reason: Mapped[str | None] = mapped_column(Text)
@@ -486,7 +488,7 @@ class FillRow(Base):
     side: Mapped[Side] = mapped_column(str_enum(Side, "side"), nullable=False)
     action: Mapped[Action] = mapped_column(str_enum(Action, "action"), nullable=False)
     price: Mapped[Price] = mapped_column(PriceType(), nullable=False)
-    count: Mapped[int] = mapped_column(Integer, nullable=False)
+    count: Mapped[Count] = mapped_column(CountType(), nullable=False)
     fee: Mapped[Money] = mapped_column(MoneyType(), nullable=False)
     is_taker: Mapped[bool] = mapped_column(Boolean, nullable=False)
     exchange_ts: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False)
@@ -509,7 +511,7 @@ class PositionRow(Base):
     market_ticker: Mapped[str] = mapped_column(
         TICKER, ForeignKey("markets.ticker"), primary_key=True
     )
-    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    position: Mapped[Count] = mapped_column(CountType(), nullable=False)
     """Signed contract count: positive is YES, negative is NO."""
     average_price: Mapped[Price | None] = mapped_column(PriceType())
     cost_basis: Mapped[Money] = mapped_column(MoneyType(), nullable=False)
@@ -534,8 +536,8 @@ class SettlementRow(Base):
     )
     result: Mapped[Side] = mapped_column(str_enum(Side, "result"), nullable=False)
     settled_at: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False)
-    yes_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    no_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    yes_count: Mapped[Count] = mapped_column(CountType(), nullable=False)
+    no_count: Mapped[Count] = mapped_column(CountType(), nullable=False)
     revenue: Mapped[Money] = mapped_column(MoneyType(), nullable=False)
     """Payout received at settlement ($1 per winning contract)."""
     fees: Mapped[Money] = mapped_column(MoneyType(), nullable=False)
