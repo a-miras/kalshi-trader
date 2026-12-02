@@ -85,10 +85,14 @@ def config(**overrides: Any) -> IngesterSettings:
 
 
 @contextlib.asynccontextmanager
-async def running(**overrides: Any) -> AsyncIterator[Harness]:
+async def running(
+    before_start: Callable[[FakeKalshiServer], None] | None = None, **overrides: Any
+) -> AsyncIterator[Harness]:
     key = Ed25519PrivateKey.generate()
     series, events = catalog()
     async with FakeKalshiServer(key.public_key(), books()) as server:
+        if before_start is not None:
+            before_start(server)
         rest = FakeKalshiRest(series=series, events=events, market_data=server)
 
         def ws_factory(tickers: Sequence[str]) -> KalshiWebSocket:
@@ -177,6 +181,32 @@ def test_local_books_match_rest_snapshots() -> None:
                 await h.server.push_delta(T2, "no", "0.8500", f"-{i % 2}.50")
                 await asyncio.sleep(0.03)
             await wait_until(lambda: h.ingester.check_stats.match >= 6)
+            assert h.ingester.check_stats.mismatch == 0, h.ingester.check_stats.mismatches
+
+    run(scenario)
+
+
+def test_quotes_moved_while_subscribing_still_match_rest() -> None:
+    """Regression for the first demo book check (75% match rate): a market maker
+    moved its ladder up 2 cents while we subscribed. The deltas overtook the
+    snapshot and were dropped, so the local book kept the old prices for good."""
+
+    def requote(server: FakeKalshiServer) -> None:
+        server.race_next_snapshot(
+            T1,
+            [
+                ("yes", "0.4000", "-25.00"),
+                ("yes", "0.4200", "25.00"),
+                ("no", "0.5500", "-5.00"),
+                ("no", "0.5700", "5.00"),
+            ],
+        )
+        server.race_next_snapshot(T2, [("no", "0.8500", "2.00")], deltas_first=False)
+
+    async def scenario() -> None:
+        async with running(before_start=requote) as h:
+            assert h.server.truth(T1)["no"] == {"0.5700": Decimal("5.00")}
+            await wait_until(lambda: h.ingester.check_stats.checked >= 6)
             assert h.ingester.check_stats.mismatch == 0, h.ingester.check_stats.mismatches
 
     run(scenario)

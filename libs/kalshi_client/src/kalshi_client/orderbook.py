@@ -7,6 +7,15 @@ $1 minus the best NO bid, and vice versa.
 Counts are exact ``Decimal`` (fractional contracts are allowed). A delta that
 would take a level below zero means the copy is out of sync and raises
 :class:`~kalshi_client.errors.OrderbookInconsistent`; the caller must resync.
+
+Ordering uses Kalshi's exchange ``clock`` (the same on every connection). A
+snapshot includes every change with a clock at or below its own, and Kalshi can
+deliver a snapshot slightly out of order with the market's deltas:
+
+* deltas that arrive while we wait for a snapshot are buffered, and the ones
+  newer than the snapshot are replayed on top of it (dropping them would leave
+  the book stale until the next snapshot);
+* deltas at or below the book's clock are already included and are ignored.
 """
 
 from __future__ import annotations
@@ -18,24 +27,36 @@ from common.enums import Side
 from common.money import Price
 from kalshi_client.errors import OrderbookInconsistent
 
-__all__ = ["LocalOrderbook"]
+__all__ = ["MAX_PENDING_DELTAS", "LocalOrderbook"]
 
 Level = tuple[Price, Decimal]
+MAX_PENDING_DELTAS = 10_000
+"""Deltas buffered while waiting for a snapshot; more means something is wrong."""
+
+_Pending = tuple[Side, Price, Decimal, int]
 
 
 class LocalOrderbook:
     """Order book for one market. Not thread-safe; owned by one task."""
 
-    __slots__ = ("_bids", "market_ticker", "synced")
+    __slots__ = ("_bids", "_pending", "clock", "market_ticker", "synced")
 
     def __init__(self, market_ticker: str) -> None:
         self.market_ticker = market_ticker
         self._bids: dict[Side, dict[Price, Decimal]] = {Side.YES: {}, Side.NO: {}}
+        self._pending: list[_Pending] = []
         self.synced = False
         """True once a snapshot has been applied and no gap has been seen since."""
+        self.clock: int | None = None
+        """Exchange clock of the newest change in this book, if Kalshi sent one."""
 
-    def apply_snapshot(self, yes: Iterable[Level], no: Iterable[Level]) -> None:
-        """Replace the whole book. Zero-count levels are dropped."""
+    def apply_snapshot(
+        self, yes: Iterable[Level], no: Iterable[Level], clock: int | None = None
+    ) -> int:
+        """Replace the whole book, then replay buffered deltas newer than ``clock``.
+
+        Zero-count levels are dropped. Returns how many buffered deltas were replayed.
+        """
         self._bids = {
             Side.YES: {price: count for price, count in yes if count != 0},
             Side.NO: {price: count for price, count in no if count != 0},
@@ -43,10 +64,43 @@ class LocalOrderbook:
         for side, levels in self._bids.items():
             if any(count < 0 for count in levels.values()):
                 raise OrderbookInconsistent(f"negative count in {side} snapshot")
+        self.clock = clock
+        pending, self._pending = self._pending, []
         self.synced = True
+        replayed = 0
+        if clock is None:
+            return replayed  # can't tell which buffered deltas are newer
+        for side, price, delta, delta_clock in sorted(pending, key=lambda d: d[3]):
+            if self.apply_delta(side, price, delta, delta_clock):
+                replayed += 1
+        return replayed
 
-    def apply_delta(self, side: Side, price: Price, delta: Decimal) -> None:
-        """Change the resting count at one price level by ``delta`` (may be negative)."""
+    def buffer_delta(self, side: Side, price: Price, delta: Decimal, clock: int | None) -> None:
+        """Keep a delta that arrived before this book's snapshot, to replay after it.
+
+        Deltas without a clock can't be ordered against the snapshot and are dropped.
+        """
+        if self.synced:
+            raise RuntimeError("buffer_delta is only for a book waiting for its snapshot")
+        if clock is None:
+            return
+        if len(self._pending) >= MAX_PENDING_DELTAS:
+            self._pending.clear()
+            raise OrderbookInconsistent(
+                f"{self.market_ticker}: over {MAX_PENDING_DELTAS} deltas before a snapshot"
+            )
+        self._pending.append((side, price, delta, clock))
+
+    def apply_delta(
+        self, side: Side, price: Price, delta: Decimal, clock: int | None = None
+    ) -> bool:
+        """Change the resting count at one price level by ``delta`` (may be negative).
+
+        Returns False, changing nothing, if the book already includes this change
+        (its ``clock`` is at or below the book's).
+        """
+        if clock is not None and self.clock is not None and clock <= self.clock:
+            return False
         levels = self._bids[side]
         new = levels.get(price, Decimal(0)) + delta
         if new < 0:
@@ -58,9 +112,15 @@ class LocalOrderbook:
             levels.pop(price, None)
         else:
             levels[price] = new
+        if clock is not None:
+            self.clock = clock
+        return True
 
     def mark_unsynced(self) -> None:
+        """Stop trusting the book until the next snapshot. Buffered deltas are dropped:
+        they belong to the previous state."""
         self.synced = False
+        self._pending.clear()
 
     def bids(self, side: Side) -> list[Level]:
         """Bid levels for ``side``, best (highest) first."""

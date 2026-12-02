@@ -49,6 +49,7 @@ It exits 1 if any difference persisted, or if nothing could be checked. "Skipped
 
 - **Missing book messages (sequence gap):** the book is marked unsynced, a fresh snapshot is requested, and nothing is published for that book until the snapshot arrives. If no snapshot arrives within 5 s, the ingester reconnects.
 - **Disconnect:** it reconnects with backoff and resubscribes. Every book gets a fresh snapshot.
+- **Snapshot races:** Kalshi can deliver a market's snapshot a moment after deltas that are newer than it, for example when a market maker moves its quotes just as we subscribe. Deltas are ordered by Kalshi's exchange `clock`: the ones that arrive before the snapshot are buffered and replayed if they're newer, and deltas the snapshot already includes are ignored. Before this fix, those deltas were dropped, and the first demo book check found 5 markets whose ladders sat 1 to 3 cents off for the whole hour.
 - **Missed trades:** after a disconnect, or a gap in the trade channel, trades since the last one seen are fetched from `GET /markets/trades`. Storage drops duplicates by trade id, so each trade is published once.
 - **New markets:** a re-sync every 10 minutes, or right after Kalshi announces a market in a followed series, reopens the WebSocket with the new list.
 - **Database or Redis down:** the ingester exits with the error. The process supervisor (WP1.10) restarts it, and it re-syncs from scratch on start.

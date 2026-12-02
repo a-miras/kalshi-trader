@@ -10,8 +10,10 @@ How it works:
 3. Every message on a subscription carries ``seq``, which must increase by
    exactly 1. A gap means messages were lost, so the affected books are marked
    unsynced and a fresh snapshot is requested (``update_subscription`` with
-   ``get_snapshot``). Deltas for an unsynced book are ignored until its
-   snapshot arrives. If the snapshot doesn't come in time, reconnect.
+   ``get_snapshot``). Deltas for an unsynced book are buffered until its
+   snapshot arrives; the ones newer than the snapshot (by Kalshi's exchange
+   ``clock``) are then replayed, and deltas the snapshot already includes are
+   ignored. If the snapshot doesn't come in time, reconnect.
 4. On disconnect, every book is marked unsynced, and the manager reconnects
    with backoff, re-signs, and resubscribes (Kalshi forgets subscriptions).
 
@@ -335,14 +337,23 @@ class KalshiWebSocket:
         book = self.books.get(ticker) if isinstance(ticker, str) else None
         if book is None:
             return None
-        book.apply_snapshot(_levels(msg.get("yes_dollars_fp")), _levels(msg.get("no_dollars_fp")))
+        try:
+            replayed = book.apply_snapshot(
+                _levels(msg.get("yes_dollars_fp")),
+                _levels(msg.get("no_dollars_fp")),
+                _clock(msg),
+            )
+        except OrderbookInconsistent as exc:
+            raise _Reconnect(f"book out of sync: {exc}") from exc
+        if replayed:
+            log.info("replayed deltas newer than snapshot", market=ticker, deltas=replayed)
         return BookUpdated(book.market_ticker, "snapshot", seq if isinstance(seq, int) else -1)
 
     def _apply_delta(self, msg: dict[str, Any], seq: Any) -> BookUpdated | None:
         ticker = msg.get("market_ticker")
         book = self.books.get(ticker) if isinstance(ticker, str) else None
-        if book is None or not book.synced:
-            return None  # unknown market, or waiting for a fresh snapshot
+        if book is None:
+            return None  # not one of our markets
         try:
             side = Side(msg["side"])
             price = Price(msg["price_dollars"])
@@ -350,10 +361,21 @@ class KalshiWebSocket:
         except (KeyError, ValueError, TypeError) as exc:
             raise _Reconnect(f"malformed orderbook_delta: {exc}") from exc
         try:
-            book.apply_delta(side, price, delta)
+            if not book.synced:
+                # Waiting for a snapshot: keep the delta, it may be newer than the snapshot.
+                book.buffer_delta(side, price, delta, _clock(msg))
+                return None
+            if not book.apply_delta(side, price, delta, _clock(msg)):
+                return None  # already included in the snapshot
         except OrderbookInconsistent as exc:
             raise _Reconnect(f"book out of sync: {exc}") from exc
         return BookUpdated(book.market_ticker, "delta", seq if isinstance(seq, int) else -1)
+
+
+def _clock(msg: dict[str, Any]) -> int | None:
+    """Kalshi's exchange clock on a book message (None if absent)."""
+    clock = msg.get("clock")
+    return clock if isinstance(clock, int) and not isinstance(clock, bool) else None
 
 
 def _levels(raw: Any) -> list[tuple[Price, Decimal]]:

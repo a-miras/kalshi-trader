@@ -217,3 +217,64 @@ def test_extra_and_global_channels_are_subscribed() -> None:
             assert subscribes[2] == {"channels": ["market_lifecycle_v2"]}  # no market filter
 
     _run(scenario)
+
+
+def test_deltas_that_overtake_their_snapshot_are_not_lost() -> None:
+    """Real Kalshi: a market maker moves its quotes just as we subscribe. The deltas
+    (newer clock) reach us before the snapshot (older clock); they must be replayed
+    on top of it, not dropped. Dropping them left whole ladders 1-3 cents off."""
+
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            # Requote: 25 @ 0.40 moves to 0.42, and 5 @ 0.55 (NO) moves to 0.57.
+            server.race_next_snapshot(
+                TICKER,
+                [
+                    ("yes", "0.4000", "-25.00"),
+                    ("yes", "0.4200", "25.00"),
+                    ("no", "0.5500", "-5.00"),
+                    ("no", "0.5700", "5.00"),
+                ],
+            )
+            manager = KalshiWebSocket(server.url, signer, [TICKER], backoff=FAST)
+            async with _running(manager) as events:
+                await wait_until(lambda: manager.is_synced(TICKER))
+                assert _client_view(manager) == server.truth(TICKER)
+                assert not any(isinstance(e, Resyncing) for e in events)
+
+    _run(scenario)
+
+
+def test_deltas_already_in_the_snapshot_are_not_applied_twice() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            server.race_next_snapshot(
+                TICKER,
+                [("yes", "0.4200", "5.00"), ("yes", "0.4100", "2.00")],
+                deltas_first=False,
+            )
+            manager = KalshiWebSocket(server.url, signer, [TICKER], backoff=FAST)
+            async with _running(manager):
+                await wait_until(lambda: manager.is_synced(TICKER))
+                await server.push_delta(TICKER, "no", "0.5500", "1.00")  # a normal delta after
+                await wait_until(lambda: _client_view(manager) == server.truth(TICKER))
+                assert _client_view(manager)["yes"]["0.4200"] == Decimal("15.00")
+
+    _run(scenario)
+
+
+def test_a_resync_snapshot_also_replays_deltas_that_overtook_it() -> None:
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            manager = KalshiWebSocket(server.url, signer, [TICKER], backoff=FAST)
+            async with _running(manager):
+                await wait_until(lambda: manager.is_synced(TICKER))
+                server.race_next_snapshot(
+                    TICKER, [("yes", "0.4200", "-10.00"), ("yes", "0.4300", "10.00")]
+                )
+                await server.push_delta(TICKER, "no", "0.5600", "1.00", skip_seq=True)
+                await wait_until(lambda: server.snapshot_requests() >= 1)
+                await wait_until(lambda: manager.is_synced(TICKER))
+                await wait_until(lambda: _client_view(manager) == server.truth(TICKER))
+
+    _run(scenario)
