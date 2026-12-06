@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import re
 import signal
 import sys
 from collections.abc import Sequence
@@ -38,7 +39,10 @@ from signals.store import PostgresSignalStore
 
 log = get_logger("signals")
 
-PLACEHOLDER_AGENTS = ("your-contact@example.com", "kalshi-trader")
+PLACEHOLDER_CONTACT = "your-contact@example.com"
+"""The contact in ``.env.example``: not a way to reach anyone."""
+_EMAIL = re.compile(r"[^\s@()<>,;]+@[^\s@()<>,;]+\.[^\s@()<>,;]+")
+_WEBSITE = re.compile(r"(?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/\S*)?", re.IGNORECASE)
 PRODUCTS = tuple(
     p.product for p in (GridpointForecastProvider, HourlyForecastProvider, ObservationProvider)
 )
@@ -66,9 +70,15 @@ def build_providers(client: NwsClient, config: SignalsSettings) -> list[NwsProvi
     ]
 
 
+def has_contact(user_agent: str) -> bool:
+    """True if the User-Agent includes an email address or a website, as NWS asks."""
+    text = user_agent.replace(PLACEHOLDER_CONTACT, "")
+    return bool(_EMAIL.search(text) or _WEBSITE.search(text))
+
+
 def _client(settings: Settings, config: SignalsSettings) -> NwsClient:
     agent = settings.nws_user_agent
-    if any(p == agent.strip() or p in agent for p in PLACEHOLDER_AGENTS):
+    if not has_contact(agent):
         log.warning(
             "NWS_USER_AGENT has no real contact; NWS asks for one "
             "(e.g. 'kalshi-trader (you@example.org)')"
