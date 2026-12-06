@@ -30,7 +30,6 @@ from pydantic import (
     Field,
     JsonValue,
     NonNegativeInt,
-    PositiveInt,
     StringConstraints,
     model_validator,
 )
@@ -46,7 +45,7 @@ from common.enums import (
     Source,
     Stream,
 )
-from common.money import Money, Price, Probability
+from common.money import Count, Money, Price, Probability
 
 __all__ = [
     "EVENT_SPECS",
@@ -61,9 +60,12 @@ __all__ = [
     "IntentApproved",
     "IntentRejected",
     "MarketStatusChanged",
+    "NonNegativeCount",
     "OrderUpdate",
     "Payload",
     "Position",
+    "PositiveCount",
+    "PositiveWholeCount",
     "Prediction",
     "PriceLevel",
     "PublicTrade",
@@ -92,6 +94,34 @@ Ticker = Annotated[
 Name = Annotated[str, StringConstraints(min_length=1, max_length=200, strip_whitespace=True)]
 
 
+def _positive(count: Count) -> Count:
+    if not count.is_positive():
+        raise ValueError(f"count must be greater than 0, got {count}")
+    return count
+
+
+def _non_negative(count: Count) -> Count:
+    if count.is_negative():
+        raise ValueError(f"count must not be negative, got {count}")
+    return count
+
+
+def _whole(count: Count) -> Count:
+    if not count.is_whole():
+        raise ValueError(f"our own orders use whole contracts for now (ADR 0004), got {count}")
+    return count
+
+
+PositiveCount = Annotated[Count, AfterValidator(_positive)]
+"""More than zero contracts; may be fractional, e.g. ``"3.50"`` (ADR 0004)."""
+
+NonNegativeCount = Annotated[Count, AfterValidator(_non_negative)]
+"""Zero or more contracts; may be fractional."""
+
+PositiveWholeCount = Annotated[Count, AfterValidator(_positive), AfterValidator(_whole)]
+"""A whole number of contracts above zero. Orders we create use these for now (ADR 0004)."""
+
+
 class Payload(BaseModel):
     """Base class for every event payload."""
 
@@ -117,7 +147,7 @@ class PriceLevel(BaseModel):
     )
 
     price: Price
-    count: PositiveInt
+    count: PositiveCount
 
 
 def _check_side(levels: tuple[PriceLevel, ...], side: str) -> None:
@@ -181,7 +211,7 @@ class PublicTrade(Payload):
     market_ticker: Ticker
     trade_id: Name
     yes_price: Price
-    count: PositiveInt
+    count: PositiveCount
     taker_side: Side
     exchange_ts: UtcDatetime
 
@@ -289,7 +319,8 @@ class Intent(Payload):
     side: Side
     action: Action
     limit_price: Price
-    count: PositiveInt
+    count: PositiveWholeCount
+    """Whole contracts only, for now (ADR 0004)."""
     post_only: bool
     """True for a resting (maker) order that must not take liquidity."""
     prediction_id: UUID | None = None
@@ -338,7 +369,7 @@ class IntentApproved(Payload):
     EVENT_TYPE: ClassVar[str] = "intent.approved"
 
     intent: Intent
-    approved_count: PositiveInt
+    approved_count: PositiveWholeCount
     checks: tuple[Name, ...]
     """Names of the checks that passed."""
 
@@ -373,9 +404,10 @@ class OrderUpdate(Payload):
     side: Side
     action: Action
     limit_price: Price
-    count: PositiveInt
-    filled_count: NonNegativeInt
-    remaining_count: NonNegativeInt
+    count: PositiveCount
+    filled_count: NonNegativeCount
+    """May be fractional: a fractional counterparty can partly fill a whole-contract order."""
+    remaining_count: NonNegativeCount
     status: OrderStatus
     reason: str | None = None
     """Why it was rejected or canceled, if known."""
@@ -394,7 +426,7 @@ class OrderUpdate(Payload):
             raise ValueError("an executed order is fully filled")
         if (
             self.status in (OrderStatus.CANCELED, OrderStatus.REJECTED, OrderStatus.EXECUTED)
-            and self.remaining_count != 0
+            and not self.remaining_count.is_zero()
         ):
             raise ValueError(f"a {self.status.value} order has remaining_count 0")
         return self
@@ -413,7 +445,7 @@ class Fill(Payload):
     side: Side
     action: Action
     price: Price
-    count: PositiveInt
+    count: PositiveCount
     fee: Money
     is_taker: bool
     exchange_ts: UtcDatetime
@@ -431,7 +463,7 @@ class Position(Payload):
     EVENT_TYPE: ClassVar[str] = "position"
 
     market_ticker: Ticker
-    position: int
+    position: Count
     """Signed contract count: positive is YES, negative is NO, 0 is flat."""
     average_price: Price | None = None
     """Average entry price of the side held; None when flat."""
@@ -445,7 +477,7 @@ class Position(Payload):
         """An empty position."""
         return cls(
             market_ticker=market_ticker,
-            position=0,
+            position=Count.zero(),
             cost_basis=Money.zero(),
             realized_pnl=Money.zero(),
             fees_paid=Money.zero(),

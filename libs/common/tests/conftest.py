@@ -34,7 +34,7 @@ from common.events import (
     RawSignal,
     ResearchNote,
 )
-from common.money import Money, Price, Probability
+from common.money import Count, Money, Price, Probability
 
 NOW = datetime(2026, 12, 1, 11, 0, 0, 123000, tzinfo=UTC)
 TICKER = "KXHIGHNY-26DEC01-B45.5"
@@ -50,8 +50,8 @@ def make_book(
     return Book(
         market_ticker=TICKER,
         seq=7,
-        yes_bids=tuple(PriceLevel(price=Price(p), count=c) for p, c in yes),
-        no_bids=tuple(PriceLevel(price=Price(p), count=c) for p, c in no),
+        yes_bids=tuple(PriceLevel(price=Price(p), count=Count(c)) for p, c in yes),
+        no_bids=tuple(PriceLevel(price=Price(p), count=Count(c)) for p, c in no),
         exchange_ts=NOW - timedelta(milliseconds=40),
         received_ts=NOW,
     )
@@ -65,7 +65,7 @@ def make_intent() -> Intent:
         side=Side.YES,
         action=Action.BUY,
         limit_price=Price("0.45"),
-        count=10,
+        count=Count(10),
         post_only=True,
         prediction_id=ID1,
         model_probability=Probability("0.52"),
@@ -99,14 +99,16 @@ def all_sample_payloads() -> list[Payload]:
         "side": Side.YES,
         "action": Action.BUY,
         "limit_price": Price("0.45"),
-        "count": 10,
+        "count": Count(10),
     }
     orders = [
         OrderUpdate(
             **order_kwargs,  # type: ignore[arg-type]
             exchange_order_id=None if status is OrderStatus.SUBMITTED else "ord-1",
-            filled_count=10 if status is OrderStatus.EXECUTED else 4,
-            remaining_count=6 if status in (OrderStatus.SUBMITTED, OrderStatus.RESTING) else 0,
+            filled_count=Count(10) if status is OrderStatus.EXECUTED else Count(4),
+            remaining_count=Count(6)
+            if status in (OrderStatus.SUBMITTED, OrderStatus.RESTING)
+            else Count(0),
             status=status,
         )
         for status in OrderStatus
@@ -117,7 +119,7 @@ def all_sample_payloads() -> list[Payload]:
             market_ticker=TICKER,
             trade_id="t-1",
             yes_price=Price("0.44"),
-            count=3,
+            count=Count(3),
             taker_side=Side.NO,
             exchange_ts=NOW,
         ),
@@ -155,7 +157,7 @@ def all_sample_payloads() -> list[Payload]:
             fee=Money("0.02"),
             edge=Money("-0.01"),
         ),
-        IntentApproved(intent=make_intent(), approved_count=5, checks=("max_order_cost",)),
+        IntentApproved(intent=make_intent(), approved_count=Count(5), checks=("max_order_cost",)),
         IntentRejected(intent=make_intent(), reasons=("max_event_exposure: 52.00 > 50.00",)),
         *orders,
         Fill(
@@ -166,14 +168,14 @@ def all_sample_payloads() -> list[Payload]:
             side=Side.YES,
             action=Action.BUY,
             price=Price("0.45"),
-            count=4,
+            count=Count(4),
             fee=Money("0.07"),
             is_taker=False,
             exchange_ts=NOW,
         ),
         Position(
             market_ticker=TICKER,
-            position=-4,
+            position=Count(-4),
             average_price=Price("0.55"),
             cost_basis=Money("2.20"),
             realized_pnl=Money("-0.35"),

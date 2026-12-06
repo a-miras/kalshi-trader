@@ -27,7 +27,7 @@ from common.db.models import (
 )
 from common.enums import Action, DecisionOutcome, MarketStatus, Mode, OrderStatus, Side
 from common.events import Book, Intent, PriceLevel
-from common.money import Money, Price, Probability
+from common.money import Count, Money, Price, Probability
 from tests.db.conftest import Database
 
 pytestmark = pytest.mark.integration
@@ -99,7 +99,7 @@ def _seed_trade_chain(session: Session) -> tuple[uuid.UUID, uuid.UUID]:
         side=Side.YES,
         action=Action.BUY,
         limit_price=Price("0.45"),
-        count=10,
+        count=Count(10),
         post_only=True,
         prediction_id=prediction_id,
         expected_edge=Money("0.05"),
@@ -134,9 +134,9 @@ def _seed_trade_chain(session: Session) -> tuple[uuid.UUID, uuid.UUID]:
             side=Side.YES,
             action=Action.BUY,
             limit_price=Price("0.45"),
-            count=10,
-            filled_count=0,
-            remaining_count=10,
+            count=Count(10),
+            filled_count=Count(0),
+            remaining_count=Count(10),
             post_only=True,
             status=OrderStatus.SUBMITTED,
             correlation_id=CID,
@@ -161,7 +161,7 @@ def test_values_round_trip_as_exact_wp02_types(session: Session) -> None:
             side=Side.YES,
             action=Action.BUY,
             price=Price("0.45"),
-            count=4,
+            count=Count(4),
             fee=Money("0.0700"),
             is_taker=False,
             exchange_ts=NOW,
@@ -172,7 +172,7 @@ def test_values_round_trip_as_exact_wp02_types(session: Session) -> None:
         PositionRow(
             mode=Mode.PAPER,
             market_ticker=TICKER,
-            position=4,
+            position=Count(4),
             average_price=Price("0.45"),
             cost_basis=Money("1.80"),
             realized_pnl=Money("-0.0001"),
@@ -203,8 +203,8 @@ def test_book_event_stored_as_snapshot(session: Session) -> None:
     book = Book(
         market_ticker=TICKER,
         seq=7,
-        yes_bids=(PriceLevel(price=Price("0.42"), count=10),),
-        no_bids=(PriceLevel(price=Price("0.55"), count=5),),
+        yes_bids=(PriceLevel(price=Price("0.42"), count=Count(10)),),
+        no_bids=(PriceLevel(price=Price("0.55"), count=Count(5)),),
         received_ts=NOW,
     )
     data = book.model_dump(mode="json")
@@ -225,7 +225,7 @@ def test_book_event_stored_as_snapshot(session: Session) -> None:
     session.expire_all()
     row = session.scalars(select(OrderbookSnapshotRow)).one()
     assert row.best_yes_ask == Price("0.45")
-    assert row.yes_bids == [{"price": "0.4200", "count": 10}]
+    assert row.yes_bids == [{"price": "0.4200", "count": "10.00"}]
 
 
 # --------------------------------------------------------------------- the database says no
@@ -315,7 +315,7 @@ def test_float_money_is_rejected_before_reaching_the_database(session: Session) 
         PositionRow(
             mode=Mode.PAPER,
             market_ticker=TICKER,
-            position=0,
+            position=Count(0),
             cost_basis=0.1,  # mypy cannot see ORM constructor types; MoneyType guards
             realized_pnl=Money.zero(),
             fees_paid=Money.zero(),

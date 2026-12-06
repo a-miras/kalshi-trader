@@ -30,12 +30,13 @@ from common.events import (
     OrderUpdate,
     Payload,
     Prediction,
+    PriceLevel,
     RawSignal,
     decode,
     encode,
     new_envelope,
 )
-from common.money import Price, Probability
+from common.money import Count, Price, Probability
 
 BookFactory = Callable[..., Book]
 
@@ -252,7 +253,7 @@ def test_decision_trade_needs_intent_and_skip_has_none(ticker: str) -> None:
 
 def test_approval_cannot_exceed_requested_count(intent: Intent) -> None:
     with pytest.raises(ValidationError, match="approved_count"):
-        IntentApproved(intent=intent, approved_count=11, checks=())
+        IntentApproved(intent=intent, approved_count=Count(11), checks=())
 
 
 @pytest.mark.parametrize(
@@ -275,9 +276,9 @@ def test_order_counts_are_consistent(
             side=Side.YES,
             action=Action.BUY,
             limit_price=Price("0.4"),
-            count=10,
-            filled_count=filled,
-            remaining_count=remaining,
+            count=Count(10),
+            filled_count=Count(filled),
+            remaining_count=Count(remaining),
             status=status,
         )
 
@@ -307,3 +308,41 @@ def test_ticker_format(book_factory: BookFactory, bad: str) -> None:
         Book.model_validate_json(
             book_factory().model_copy(update={"market_ticker": bad}).model_dump_json()
         )
+
+
+# --------------------------------------------------------------------- fractional counts (ADR 0004)
+
+
+def test_market_data_and_fills_keep_fractional_counts(now: datetime, ticker: str) -> None:
+    book = Book(
+        market_ticker=ticker,
+        seq=1,
+        yes_bids=(PriceLevel(price=Price("0.42"), count=Count("3.50")),),
+        no_bids=(),
+        received_ts=now,
+    )
+    assert book.yes_bids[0].count == Count("3.5")
+    assert '"count":"3.50"' in book.model_dump_json()
+
+
+def test_intent_count_must_be_whole(intent: Intent) -> None:
+    data = intent.model_dump()
+    data["count"] = Count("2.5")
+    with pytest.raises(ValidationError, match="whole contracts"):
+        Intent.model_validate(data)
+
+
+def test_whole_order_can_be_partly_filled_by_a_fraction(ticker: str) -> None:
+    order = OrderUpdate(
+        client_order_id=uuid4(),
+        intent_id=uuid4(),
+        market_ticker=ticker,
+        side=Side.YES,
+        action=Action.BUY,
+        limit_price=Price("0.4"),
+        count=Count(10),
+        filled_count=Count("2.5"),
+        remaining_count=Count("7.5"),
+        status=OrderStatus.RESTING,
+    )
+    assert order.filled_count + order.remaining_count == order.count

@@ -12,13 +12,13 @@ make up                 # Postgres + TimescaleDB and Redis
 make migrate            # upgrade to the latest migration
 ```
 
-To check where a database is: `uv run alembic current`. To list all migrations: `uv run alembic history`.
+To check where a database is: `uv run python -m alembic current`. To list all migrations: `uv run python -m alembic history`.
 
 ## Roll back
 
 ```bash
 make migrate-down                  # undo the most recent migration
-uv run alembic downgrade base      # undo everything (drops all tables and data)
+uv run python -m alembic downgrade base      # undo everything (drops all tables and data)
 ```
 
 Back up production data first (see the backup runbook, WP1.10). Downgrades drop tables.
@@ -44,4 +44,4 @@ Back up production data first (see the backup runbook, WP1.10). Downgrades drop 
 
 - **`DATABASE_URL is not set`:** create `.env` (`cp .env.example .env`) or set the variable.
 - **`password authentication failed`:** Postgres keeps the password it was first created with, inside the `kalshi-trader_pgdata` volume, so a later change to `POSTGRES_PASSWORD` in `.env` doesn't apply. Either set it inside the database (`docker compose -f infra/docker-compose.yml exec postgres psql -U kalshi -c "ALTER USER kalshi WITH PASSWORD '...'"`), or, if the data is disposable, `make down` and `docker volume rm kalshi-trader_pgdata`.
-- **Database tests fail with "need Docker":** start Docker Desktop. To run only the tests that need no database: `uv run pytest -m "not integration"`.
+- **Database tests fail with "need Docker":** start Docker Desktop. To run only the tests that need no database: `uv run python -m pytest -m "not integration"`.

@@ -22,6 +22,7 @@ import random
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import datetime
 from types import TracebackType
 from typing import Any, Self
 from urllib.parse import quote, urlsplit
@@ -42,12 +43,17 @@ from kalshi_client.models import (
     CancelOrderResponse,
     CreateOrderRequest,
     CreateOrderResponse,
+    Event,
+    EventsPage,
     ExchangeStatus,
     Market,
     MarketsPage,
     Order,
     OrderGroupCreated,
     RestOrderbook,
+    Series,
+    Trade,
+    TradesPage,
     format_count,
 )
 from kalshi_client.rate_limit import BASIC_TIER, Backoff, Sleep, TierLimits, TokenBucket
@@ -277,6 +283,79 @@ class KalshiRestClient:
             params={"depth": depth},
         )
         return RestOrderbook.model_validate(data.get("orderbook_fp") or {})
+
+    async def get_series(self, series_ticker: str) -> Series:
+        data = await self._request(
+            "GET",
+            f"/series/{quote(series_ticker, safe='')}",
+            _Route("read", DEFAULT_COST, True, auth=False),
+        )
+        return Series.model_validate(data["series"])
+
+    async def get_events(
+        self,
+        *,
+        series_ticker: str | None = None,
+        status: str | None = None,
+        with_nested_markets: bool = False,
+        limit: int = 200,
+        cursor: str | None = None,
+    ) -> EventsPage:
+        params = {
+            "series_ticker": series_ticker,
+            "status": status,
+            "with_nested_markets": "true" if with_nested_markets else None,
+            "limit": limit,
+            "cursor": cursor,
+        }
+        data = await self._request(
+            "GET", "/events", _Route("read", DEFAULT_COST, True, auth=False), params=params
+        )
+        return EventsPage.model_validate(data)
+
+    async def iter_events(self, **filters: Any) -> AsyncIterator[Event]:
+        """All events matching ``filters``, following the cursor across pages."""
+        cursor: str | None = None
+        while True:
+            page = await self.get_events(cursor=cursor, **filters)
+            for event in page.events:
+                yield event
+            if not page.cursor:
+                return
+            cursor = page.cursor
+
+    async def get_trades(
+        self,
+        *,
+        ticker: str | None = None,
+        min_ts: datetime | None = None,
+        max_ts: datetime | None = None,
+        limit: int = 1000,
+        cursor: str | None = None,
+    ) -> TradesPage:
+        """Public trades. Kalshi filters on whole Unix seconds (``min_ts`` inclusive)."""
+        params = {
+            "ticker": ticker,
+            "min_ts": int(min_ts.timestamp()) if min_ts is not None else None,
+            "max_ts": int(max_ts.timestamp()) if max_ts is not None else None,
+            "limit": limit,
+            "cursor": cursor,
+        }
+        data = await self._request(
+            "GET", "/markets/trades", _Route("read", DEFAULT_COST, True, auth=False), params=params
+        )
+        return TradesPage.model_validate(data)
+
+    async def iter_trades(self, **filters: Any) -> AsyncIterator[Trade]:
+        """All public trades matching ``filters``, following the cursor across pages."""
+        cursor: str | None = None
+        while True:
+            page = await self.get_trades(cursor=cursor, **filters)
+            for trade in page.trades:
+                yield trade
+            if not page.cursor:
+                return
+            cursor = page.cursor
 
     # ----------------------------------------------------------------- orders (V2)
 

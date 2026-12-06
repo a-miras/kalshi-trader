@@ -27,9 +27,13 @@
       "$ref": "#/$defs/Action"
     },
     "count": {
-      "exclusiveMinimum": 0,
+      "description": "Whole contracts only, for now (ADR 0004).",
+      "examples": [
+        "10.00"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,2})?$",
       "title": "Count",
-      "type": "integer"
+      "type": "string"
     },
     "expected_edge": {
       "description": "Expected edge per contract after fees, in dollars.",

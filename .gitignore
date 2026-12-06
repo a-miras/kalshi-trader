@@ -50,3 +50,6 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Output of make book-check / docker-book-check
+book-check.log

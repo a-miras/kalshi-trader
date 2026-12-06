@@ -271,7 +271,7 @@ Payload schemas live in `libs/common/events.py` as Pydantic models and are expor
 
 `series`, `events`, `markets`, `orderbook_snapshots` (hypertable), `trades_public` (hypertable), `raw_signals` (hypertable), `predictions`, `research_notes`, `decisions`, `orders`, `fills`, `positions`, `settlements`, `pnl_daily`, `model_versions`, `bot_state`, `audit_log`.
 
-Money is stored as integer cents or fixed-point decimals, never floats. Every row that came from the outside world stores both the time it was fetched and the time it was valid for, so backtests are point-in-time correct.
+Money is stored as integer cents or fixed-point decimals, never floats. Contract counts are exact decimals with 2 places, because Kalshi allows fractional contracts (ADR 0004). Every row that came from the outside world stores both the time it was fetched and the time it was valid for, so backtests are point-in-time correct.
 
 ### Plugin interfaces
 

@@ -8,6 +8,7 @@ license = "MIT"
 dependencies = [
     "alembic>=1.20.1",
     "common",
+    "ingester",
     "kalshi-client",
 ]
 
@@ -17,10 +18,11 @@ package = false
 
 [tool.uv.workspace]
 # Add each library and service here as its work package creates it.
-members = ["libs/common", "libs/kalshi_client"]
+members = ["libs/common", "libs/kalshi_client", "services/ingester"]
 
 [tool.uv.sources]
 common = { workspace = true }
+ingester = { workspace = true }
 kalshi-client = { workspace = true }
 
 [dependency-groups]
@@ -30,7 +32,7 @@ dev = [
     "psycopg[binary]>=3.3.9",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
-    "testcontainers[postgres]>=4.15.0",
+    "testcontainers[postgres,redis]>=4.15.0",
 ]
 
 # ---------------------------------------------------------------- ruff
@@ -67,6 +69,8 @@ files = [
     "libs/common/tests",
     "libs/kalshi_client/src",
     "libs/kalshi_client/tests",
+    "services/ingester/src",
+    "services/ingester/tests",
     "tests",
     "migrations",
 ]

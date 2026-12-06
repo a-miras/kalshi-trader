@@ -17,9 +17,13 @@
           "$ref": "#/$defs/Action"
         },
         "count": {
-          "exclusiveMinimum": 0,
+          "description": "Whole contracts only, for now (ADR 0004).",
+          "examples": [
+            "10.00"
+          ],
+          "pattern": "^-?\\d+(\\.\\d{1,2})?$",
           "title": "Count",
-          "type": "integer"
+          "type": "string"
         },
         "expected_edge": {
           "description": "Expected edge per contract after fees, in dollars.",
@@ -131,9 +135,13 @@
   "description": "Risk approved an intent, possibly for fewer contracts.",
   "properties": {
     "approved_count": {
-      "exclusiveMinimum": 0,
+      "description": "Contract count as a fixed-point decimal string with up to 2 places",
+      "examples": [
+        "10.00"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,2})?$",
       "title": "Approved Count",
-      "type": "integer"
+      "type": "string"
     },
     "checks": {
       "description": "Names of the checks that passed.",

@@ -219,3 +219,59 @@ def test_reads_are_retried_on_5xx(fake_rest: FakeKalshiRest) -> None:
 def test_base_url_must_include_api_root() -> None:
     with pytest.raises(ValueError, match="API root"):
         KalshiRestClient("https://external-api.demo.kalshi.co", None)
+
+
+def test_series_events_and_trades(fake_rest: FakeKalshiRest) -> None:
+    fake_rest.series = {"KXHIGHNY": {"ticker": "KXHIGHNY", "title": "NYC high", "fee_type": "q"}}
+    fake_rest.events = [
+        {
+            "event_ticker": f"KXHIGHNY-E{i}",
+            "series_ticker": "KXHIGHNY",
+            "title": f"Event {i}",
+            "mutually_exclusive": True,
+            "markets": [{"ticker": f"KXHIGHNY-E{i}-B1", "event_ticker": f"KXHIGHNY-E{i}",
+                         "status": "active", "rules_secondary": "r2"}],
+        }
+        for i in range(3)
+    ]  # fmt: skip
+    fake_rest.events_page_size = 2
+
+    async def scenario() -> None:
+        async with fake_rest.client() as client:
+            series = await client.get_series("KXHIGHNY")
+            assert series.title == "NYC high"
+            assert series.raw()["fee_type"] == "q"  # unknown fields are kept
+            events = [
+                e async for e in client.iter_events(series_ticker="KXHIGHNY", status="open",
+                                                    with_nested_markets=True)
+            ]  # fmt: skip
+            assert [e.event_ticker for e in events] == ["KXHIGHNY-E0", "KXHIGHNY-E1", "KXHIGHNY-E2"]
+            assert events[0].markets[0].rules_secondary == "r2"
+            trades = [t async for t in client.iter_trades(ticker="KXHIGHNY-E0-B1")]
+            assert trades == []
+        params = [r.url.params for r in fake_rest.requests if r.url.path.endswith("/events")]
+        assert params[0]["with_nested_markets"] == "true" and params[1]["cursor"] == "2"
+
+    asyncio.run(scenario())
+
+
+def test_trade_model_and_min_ts_in_seconds(fake_rest: FakeKalshiRest) -> None:
+    from datetime import UTC, datetime
+
+    from kalshi_client.models import Trade
+
+    trade = Trade.model_validate(
+        {"trade_id": "t", "ticker": "X", "count_fp": "1.50", "yes_price_dollars": "0.4000",
+         "taker_side": "no", "created_time": "2026-12-01T11:00:00Z"}
+    )  # fmt: skip
+    assert trade.count_fp == Decimal("1.50") and trade.taker() is Side.NO
+    with pytest.raises(ValueError, match="no taker side"):
+        trade.model_copy(update={"taker_side": None}).taker()
+
+    async def scenario() -> None:
+        async with fake_rest.client() as client:
+            await client.get_trades(ticker="X", min_ts=datetime(2026, 12, 1, 11, 0, 0, 900000, UTC))
+        (request,) = [r for r in fake_rest.requests if r.url.path.endswith("/markets/trades")]
+        assert request.url.params["min_ts"] == "1796122800"  # whole seconds, not ms
+
+    asyncio.run(scenario())

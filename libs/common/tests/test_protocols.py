@@ -8,7 +8,7 @@ from uuid import uuid4
 from common.domain import Market, SignalView
 from common.enums import Action, DecisionOutcome, MarketStatus, Side
 from common.events import Book, Decision, Intent, Position, Prediction, RawSignal
-from common.money import Money, Probability
+from common.money import Count, Money, Probability
 from common.protocols import Model, SignalProvider, Strategy
 
 
@@ -101,7 +101,7 @@ class FakeStrategy:
             side=Side.YES,
             action=Action.BUY,
             limit_price=ask,
-            count=1,
+            count=Count(1),
             post_only=False,
             prediction_id=p.prediction_id,
             model_probability=p.probability,
