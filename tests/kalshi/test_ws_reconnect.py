@@ -245,6 +245,36 @@ def test_deltas_that_overtake_their_snapshot_are_not_lost() -> None:
     _run(scenario)
 
 
+def test_several_deltas_from_one_exchange_event_are_all_applied() -> None:
+    """Real Kalshi: an amended quote or a trade sends several deltas with the same
+    clock. Treating the second as already applied left local books one contract
+    short of REST ("local None, rest 1.00") and caused "count would be -1" resyncs."""
+
+    async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
+        async with FakeKalshiServer(key.public_key(), _books()) as server:
+            manager = KalshiWebSocket(server.url, signer, [TICKER], backoff=FAST)
+            async with _running(manager) as events:
+                await wait_until(lambda: manager.is_synced(TICKER))
+                # Amend: 1 contract moves from 0.40 to 0.41; a NO quote appears too.
+                await server.push_event(
+                    TICKER,
+                    [
+                        ("yes", "0.4000", "-1.00"),
+                        ("yes", "0.4100", "1.00"),
+                        ("no", "0.5800", "1.00"),
+                    ],
+                )
+                await wait_until(lambda: _client_view(manager) == server.truth(TICKER))
+                # Then that contract leaves: would go negative if the +1 was skipped.
+                await server.push_event(TICKER, [("yes", "0.4100", "-1.00")])
+                await server.push_delta(TICKER, "no", "0.5500", "1.00")
+                await wait_until(lambda: _client_view(manager)["no"].get("0.5500") == Decimal(6))
+                assert _client_view(manager) == server.truth(TICKER)
+                assert not any(isinstance(e, Resyncing) for e in events)
+
+    _run(scenario)
+
+
 def test_deltas_already_in_the_snapshot_are_not_applied_twice() -> None:
     async def scenario(signer: Signer, key: Ed25519PrivateKey) -> None:
         async with FakeKalshiServer(key.public_key(), _books()) as server:

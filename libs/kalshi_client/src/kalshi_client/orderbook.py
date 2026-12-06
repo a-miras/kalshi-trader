@@ -15,7 +15,14 @@ deliver a snapshot slightly out of order with the market's deltas:
 * deltas that arrive while we wait for a snapshot are buffered, and the ones
   newer than the snapshot are replayed on top of it (dropping them would leave
   the book stale until the next snapshot);
-* deltas at or below the book's clock are already included and are ignored.
+* deltas at or below the snapshot's clock are already included and are ignored.
+
+One exchange event can change several levels (an amended quote moves a count
+from one price to another, a trade takes liquidity on both sides), and every
+delta from that event carries the same clock. So once the book is live, deltas
+are applied in ``seq`` order and only the snapshot's clock is used to skip
+changes: comparing against the newest delta's clock would drop the second
+delta of every such event and leave the book off by that count.
 """
 
 from __future__ import annotations
@@ -39,7 +46,7 @@ _Pending = tuple[Side, Price, Decimal, int]
 class LocalOrderbook:
     """Order book for one market. Not thread-safe; owned by one task."""
 
-    __slots__ = ("_bids", "_pending", "clock", "market_ticker", "synced")
+    __slots__ = ("_bids", "_pending", "clock", "market_ticker", "snapshot_clock", "synced")
 
     def __init__(self, market_ticker: str) -> None:
         self.market_ticker = market_ticker
@@ -49,6 +56,8 @@ class LocalOrderbook:
         """True once a snapshot has been applied and no gap has been seen since."""
         self.clock: int | None = None
         """Exchange clock of the newest change in this book, if Kalshi sent one."""
+        self.snapshot_clock: int | None = None
+        """Exchange clock of the last snapshot: changes at or below it are already in."""
 
     def apply_snapshot(
         self, yes: Iterable[Level], no: Iterable[Level], clock: int | None = None
@@ -65,6 +74,7 @@ class LocalOrderbook:
             if any(count < 0 for count in levels.values()):
                 raise OrderbookInconsistent(f"negative count in {side} snapshot")
         self.clock = clock
+        self.snapshot_clock = clock
         pending, self._pending = self._pending, []
         self.synced = True
         replayed = 0
@@ -96,10 +106,11 @@ class LocalOrderbook:
     ) -> bool:
         """Change the resting count at one price level by ``delta`` (may be negative).
 
-        Returns False, changing nothing, if the book already includes this change
-        (its ``clock`` is at or below the book's).
+        Returns False, changing nothing, if the last snapshot already includes this
+        change (its ``clock`` is at or below the snapshot's). Deltas sharing a clock
+        are all applied: they are separate changes from one exchange event.
         """
-        if clock is not None and self.clock is not None and clock <= self.clock:
+        if clock is not None and self.snapshot_clock is not None and clock <= self.snapshot_clock:
             return False
         levels = self._bids[side]
         new = levels.get(price, Decimal(0)) + delta
@@ -112,7 +123,7 @@ class LocalOrderbook:
             levels.pop(price, None)
         else:
             levels[price] = new
-        if clock is not None:
+        if clock is not None and (self.clock is None or clock > self.clock):
             self.clock = clock
         return True
 

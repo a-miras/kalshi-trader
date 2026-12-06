@@ -18,7 +18,8 @@ below its own. Real Kalshi can deliver a market's snapshot slightly out of
 order with its deltas; :meth:`race_next_snapshot` reproduces that.
 
 Test controls: :meth:`push_delta` (optionally skipping a ``seq`` to simulate
-lost messages), :meth:`push_trade`, :meth:`push_lifecycle`, :meth:`drop_all`
+lost messages), :meth:`push_event` (several deltas sharing one clock),
+:meth:`push_trade`, :meth:`push_lifecycle`, :meth:`drop_all`
 (kill every connection), and ``ignore_snapshot_requests``. Every trade is also
 kept in :attr:`FakeKalshiServer.trades` so a fake REST API can serve backfills.
 The server keeps the true book, so tests can compare the client's copy with it.
@@ -230,8 +231,13 @@ class FakeKalshiServer:
             msg["no_dollars_fp"] = levels("no")
         await self._send(client, {"type": "orderbook_snapshot", "msg": msg})
 
-    def _apply_change(self, ticker: str, side: str, price: str, delta: str) -> dict[str, Any]:
-        """Change the true book, advance the clock, and return the delta message."""
+    def _apply_change(
+        self, ticker: str, side: str, price: str, delta: str, *, tick: bool = True
+    ) -> dict[str, Any]:
+        """Change the true book, advance the clock, and return the delta message.
+
+        ``tick=False`` keeps the current clock: another change from the same event.
+        """
         levels = self.books.setdefault(ticker, {"yes": {}, "no": {}}).setdefault(side, {})
         new = levels.get(price, Decimal(0)) + Decimal(delta)
         if new < 0:
@@ -240,7 +246,8 @@ class FakeKalshiServer:
             levels.pop(price, None)
         else:
             levels[price] = new
-        self.clock += 1
+        if tick:
+            self.clock += 1
         return {
             "type": "orderbook_delta",
             "msg": {
@@ -276,6 +283,22 @@ class FakeKalshiServer:
         for client in list(self.clients):
             if client.sid is not None and ticker in client.tickers:
                 await self._send(client, dict(message), skip=1 if skip_seq else 0)
+
+    async def push_event(self, ticker: str, changes: list[tuple[str, str, str]]) -> None:
+        """One exchange event that changes several levels (side, price, delta).
+
+        Like Kalshi, every delta from the event carries the same ``clock``: for
+        example an amended quote (one level down, another up) or a trade that
+        takes liquidity on both sides.
+        """
+        messages = [
+            self._apply_change(ticker, side, price, delta, tick=i == 0)
+            for i, (side, price, delta) in enumerate(changes)
+        ]
+        for message in messages:
+            for client in list(self.clients):
+                if client.sid is not None and ticker in client.tickers:
+                    await self._send(client, dict(message))
 
     async def _broadcast(
         self, channel: str, ticker: str, message: dict[str, Any], *, skip_seq: bool

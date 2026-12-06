@@ -113,6 +113,28 @@ def test_deltas_at_or_below_the_book_clock_are_ignored() -> None:
     assert book.bids(Side.YES) == [(Price("0.40"), Decimal("30"))]
 
 
+def test_deltas_sharing_a_clock_are_all_applied() -> None:
+    """One exchange event (an amended quote) moves 1 contract from 0.40 to 0.41.
+    Both deltas carry the event's clock; skipping the second left the live book
+    one contract short and later made a level go negative."""
+    book = _waiting()
+    book.apply_snapshot([(Price("0.40"), Decimal("25"))], [], clock=10)
+    assert book.apply_delta(Side.YES, Price("0.40"), Decimal("-1"), clock=11)
+    assert book.apply_delta(Side.YES, Price("0.41"), Decimal("1"), clock=11)
+    assert book.apply_delta(Side.YES, Price("0.41"), Decimal("-1"), clock=12)
+    assert book.bids(Side.YES) == [(Price("0.40"), Decimal("24"))]
+    assert book.clock == 12
+
+
+def test_buffered_deltas_sharing_a_clock_are_all_replayed() -> None:
+    book = _waiting()
+    book.buffer_delta(Side.NO, Price("0.58"), Decimal("1"), clock=11)
+    book.buffer_delta(Side.YES, Price("0.37"), Decimal("1"), clock=11)
+    assert book.apply_snapshot([], [], clock=10) == 2
+    assert book.bids(Side.NO) == [(Price("0.58"), Decimal("1"))]
+    assert book.bids(Side.YES) == [(Price("0.37"), Decimal("1"))]
+
+
 def test_without_clocks_behaviour_is_unchanged() -> None:
     book = _waiting()
     book.buffer_delta(Side.YES, Price("0.40"), Decimal("5"), clock=None)  # can't order: dropped
