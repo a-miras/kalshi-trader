@@ -8,13 +8,16 @@ Kalshi's fixed-point dollar strings (for example ``"0.5600"``).
 * :class:`Money`: a signed dollar amount (balances, costs, fees, P&L).
 * :class:`Price`: the price of one contract, from $0 to $1.
 * :class:`Probability`: a model's probability of YES, from 0 to 1.
+* :class:`Count`: a number of contracts, exact to 2 decimal places (Kalshi
+  allows fractional contracts such as ``3.50``; ADR 0004).
 
 Construction is exact: an input with more than 4 decimal places is rejected,
 never silently rounded. Rounding happens only through the explicit methods
 (``round_up_to_cent``, ``Money.ceil_to_cent`` and so on). On the wire (JSON),
 all three serialize as strings so no precision is lost.
 
-See docs/adr/0001-money-and-price-representation.md.
+See docs/adr/0001-money-and-price-representation.md and
+docs/adr/0004-fractional-contract-counts.md.
 """
 
 from __future__ import annotations
@@ -27,15 +30,18 @@ from pydantic import GetCoreSchemaHandler, GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema
 
-__all__ = ["DECIMAL_PLACES", "Money", "Price", "Probability"]
+__all__ = ["COUNT_DECIMAL_PLACES", "DECIMAL_PLACES", "Count", "Money", "Price", "Probability"]
 
 DECIMAL_PLACES = 4
 _QUANTUM = Decimal(1).scaleb(-DECIMAL_PLACES)  # Decimal("0.0001")
+COUNT_DECIMAL_PLACES = 2
+_COUNT_QUANTUM = Decimal(1).scaleb(-COUNT_DECIMAL_PLACES)  # Decimal("0.01")
 _CENT = Decimal("0.01")
 _ONE = Decimal(1)
 _ZERO = Decimal(0)
 _SIGNED_PATTERN = r"^-?\d+(\.\d{1,4})?$"
 _UNSIGNED_PATTERN = r"^\d+(\.\d{1,4})?$"
+_COUNT_PATTERN = r"^-?\d+(\.\d{1,2})?$"
 
 DecimalInput = Decimal | int | str
 
@@ -63,16 +69,16 @@ def _to_decimal(value: object, type_name: str) -> Decimal:
     return result
 
 
-def _exact(value: Decimal, type_name: str) -> Decimal:
-    """Quantize to 4 places, refusing inputs that would need rounding."""
-    quantized = value.quantize(_QUANTUM)
+def _exact(value: Decimal, type_name: str, quantum: Decimal = _QUANTUM) -> Decimal:
+    """Quantize to ``quantum``, refusing inputs that would need rounding."""
+    quantized = value.quantize(quantum)
     if quantized != value:
+        places = -quantum.as_tuple().exponent  # type: ignore[operator]
         raise ValueError(
-            f"{type_name} {value} has more than {DECIMAL_PLACES} decimal places; "
-            "round it explicitly first"
+            f"{type_name} {value} has more than {places} decimal places; round it explicitly first"
         )
     # Normalize negative zero so that equal values have identical string forms.
-    return quantized if quantized != 0 else _ZERO.quantize(_QUANTUM)
+    return quantized if quantized != 0 else _ZERO.quantize(quantum)
 
 
 class _FixedPoint:
@@ -81,13 +87,15 @@ class _FixedPoint:
     __slots__ = ("_value",)
 
     _bounded: ClassVar[bool] = False  # True means the value must be in [0, 1].
+    _quantum: ClassVar[Decimal] = _QUANTUM
+    _pattern: ClassVar[str | None] = None  # JSON Schema pattern; None picks the default
     _description: ClassVar[str] = ""
 
     _value: Decimal
 
     def __init__(self, value: DecimalInput) -> None:
         name = type(self).__name__
-        exact = _exact(_to_decimal(value, name), name)
+        exact = _exact(_to_decimal(value, name), name, self._quantum)
         if self._bounded and not (_ZERO <= exact <= _ONE):
             raise ValueError(f"{name} must be between 0 and 1, got {exact}")
         object.__setattr__(self, "_value", exact)
@@ -103,7 +111,7 @@ class _FixedPoint:
         return cls(text)
 
     def to_kalshi(self) -> str:
-        """Fixed-point string with exactly 4 decimal places, e.g. ``"0.5600"``."""
+        """Fixed-point string with every decimal place, e.g. ``"0.5600"`` or ``"3.50"``."""
         return format(self._value, "f")
 
     # --- comparisons (only against the same type) ---
@@ -149,6 +157,10 @@ class _FixedPoint:
     def __repr__(self) -> str:
         return f"{type(self).__name__}('{self.to_kalshi()}')"
 
+    @classmethod
+    def _example(cls) -> str:
+        return "0.5600"
+
     def __str__(self) -> str:
         return self.to_kalshi()
 
@@ -184,16 +196,16 @@ class _FixedPoint:
     ) -> JsonSchemaValue:
         return {
             "type": "string",
-            "pattern": _UNSIGNED_PATTERN if cls._bounded else _SIGNED_PATTERN,
+            "pattern": cls._pattern or (_UNSIGNED_PATTERN if cls._bounded else _SIGNED_PATTERN),
             "description": cls._description,
-            "examples": ["0.5600"],
+            "examples": [cls._example()],
         }
 
 
 class Money(_FixedPoint):
     """A signed dollar amount with exactly 4 decimal places.
 
-    Supports ``+`` and ``-`` with other ``Money``, ``*`` by an ``int`` count,
+    Supports ``+`` and ``-`` with other ``Money``, ``*`` by an ``int`` or :class:`Count`,
     negation, and comparisons. Use the explicit rounding helpers to get from
     an unrounded ``Decimal`` (such as a fee formula result) to ``Money``.
     """
@@ -267,7 +279,11 @@ class Money(_FixedPoint):
             return NotImplemented
         return Money(self._value - other._value)
 
-    def __mul__(self, count: int) -> Money:
+    def __mul__(self, count: int | Count) -> Money:
+        """Amount times a contract count. Raises if the exact result needs more than
+        4 decimal places (possible with fractional counts); use :meth:`quantize` then."""
+        if isinstance(count, Count):
+            return Money(self._value * count.value)
         if isinstance(count, bool) or not isinstance(count, int):
             return NotImplemented
         return Money(self._value * count)
@@ -312,13 +328,21 @@ class Price(_FixedPoint):
         """
         return Price(_ONE - self._value)
 
-    def cost(self, count: int) -> Money:
-        """Total cost of ``count`` contracts at this price, before fees."""
-        if isinstance(count, bool) or not isinstance(count, int):
-            raise TypeError(f"count must be int, got {type(count).__name__}")
-        if count < 0:
+    def cost(self, count: int | Count) -> Money:
+        """Total cost of ``count`` contracts at this price, before fees.
+
+        Exact. With a fractional count and a sub-penny price the exact cost can
+        need more than 4 decimal places; that raises instead of rounding.
+        """
+        if isinstance(count, Count):
+            amount = count.value
+        elif isinstance(count, bool) or not isinstance(count, int):
+            raise TypeError(f"count must be int or Count, got {type(count).__name__}")
+        else:
+            amount = Decimal(count)
+        if amount < 0:
             raise ValueError(f"count must be non-negative, got {count}")
-        return Money(self._value * count)
+        return Money(self._value * amount)
 
     def as_money(self) -> Money:
         """This price as a per-contract dollar amount."""
@@ -362,3 +386,69 @@ class Probability(_FixedPoint):
     def complement(self) -> Probability:
         """Probability of the opposite outcome: 1 minus this."""
         return Probability(_ONE - self._value)
+
+
+class Count(_FixedPoint):
+    """A number of contracts, exact to 2 decimal places (``Count("3.50")``).
+
+    Kalshi allows fractional contracts and sends counts as fixed-point strings
+    such as ``"10.00"``; :meth:`to_kalshi` produces that format. A Count is
+    signed so it can also hold a net position (positive YES, negative NO) or a
+    book delta; event fields restrict the sign where it matters
+    (``PositiveCount``, ``NonNegativeCount`` in :mod:`common.events`).
+
+    Supports ``+`` and ``-`` with other Counts, negation, ``abs`` and
+    comparisons. Cost is ``price.cost(count)``. See ADR 0004.
+    """
+
+    __slots__ = ()
+    _quantum = _COUNT_QUANTUM
+    _pattern = _COUNT_PATTERN
+    _description = "Contract count as a fixed-point decimal string with up to 2 places"
+
+    @classmethod
+    def _example(cls) -> str:
+        return "10.00"
+
+    @property
+    def value(self) -> Decimal:
+        """The exact count."""
+        return self._value
+
+    @classmethod
+    def zero(cls) -> Count:
+        """0.00 contracts."""
+        return cls(0)
+
+    def is_zero(self) -> bool:
+        return self._value == 0
+
+    def is_negative(self) -> bool:
+        return self._value < 0
+
+    def is_positive(self) -> bool:
+        return self._value > 0
+
+    def is_whole(self) -> bool:
+        """True for a whole number of contracts, such as ``3.00``."""
+        return self._value == self._value.to_integral_value()
+
+    def floor(self) -> int:
+        """The whole number of contracts at or below this count."""
+        return int(self._value.to_integral_value(rounding=ROUND_FLOOR))
+
+    def __add__(self, other: Count) -> Count:
+        if not isinstance(other, Count):
+            return NotImplemented
+        return Count(self._value + other._value)
+
+    def __sub__(self, other: Count) -> Count:
+        if not isinstance(other, Count):
+            return NotImplemented
+        return Count(self._value - other._value)
+
+    def __neg__(self) -> Count:
+        return Count(-self._value)
+
+    def __abs__(self) -> Count:
+        return Count(abs(self._value))

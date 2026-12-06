@@ -53,8 +53,12 @@
     },
     "position": {
       "description": "Signed contract count: positive is YES, negative is NO, 0 is flat.",
+      "examples": [
+        "10.00"
+      ],
+      "pattern": "^-?\\d+(\\.\\d{1,2})?$",
       "title": "Position",
-      "type": "integer"
+      "type": "string"
     },
     "realized_pnl": {
       "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
