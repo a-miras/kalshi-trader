@@ -31,6 +31,19 @@ Metrics are served at `http://localhost:9101/metrics`. The most useful ones:
 - `ingester_book_checks_total{result="mismatch"}`: should stay 0.
 - `ingester_resyncs_total`, `ingester_disconnects_total`, `ingester_trade_gaps_total`: recoveries.
 
+### Running inside Docker
+
+If the local Python can't run (for example, Windows Smart App Control blocks the unsigned `python.exe` in `.venv`), use the `docker-*` targets. They build a small Python image (`infra/python.Dockerfile`) and run the same commands in a container on the compose network, so only Docker Desktop is needed:
+
+```bash
+make up
+make docker-migrate                    # = make migrate
+make docker-seed                       # = make seed
+make docker-book-check MINUTES=60      # = make book-check
+```
+
+The container reads `.env` but uses the compose hostnames for Postgres and Redis. The image never contains `.env` or keys: `secrets/` is mounted read-only at `/app/secrets`, so `KALSHI_PRIVATE_KEY_PATH` must be a relative path such as `./secrets/kalshi-demo.pem`.
+
 ## Acceptance check: local books match REST for an hour
 
 ```bash

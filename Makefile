@@ -11,10 +11,10 @@ SERVICE ?=
 MINUTES ?= 60
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check docker-build docker-migrate docker-seed docker-book-check
 
 help: ## List available targets
-	@uv run --no-sync python -c "import re; [print(f'{m[0]:<12}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
+	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
 
 install: ## Install Python and all dependencies into .venv
 	uv sync --all-packages
@@ -70,3 +70,19 @@ ingester: ## Run the market data ingester in the foreground (Ctrl+C stops it)
 
 book-check: ## Run the ingester, then report how often local books matched REST: make book-check MINUTES=60
 	uv run python -m ingester verify --minutes $(MINUTES)
+
+# The same commands inside Docker, for machines where the local Python can't run
+# (for example Windows with Smart App Control on). Needs only Docker Desktop.
+TOOLS := $(COMPOSE) --profile tools run --rm tools
+
+docker-build: ## Build the Python tools image used by the docker-* targets
+	$(COMPOSE) --profile tools build tools
+
+docker-migrate: docker-build ## make migrate, inside Docker
+	$(TOOLS) python -m alembic upgrade head
+
+docker-seed: docker-build ## make seed, inside Docker
+	$(TOOLS) python -m ingester sync
+
+docker-book-check: docker-build ## make book-check, inside Docker: make docker-book-check MINUTES=60
+	$(TOOLS) python -m ingester verify --minutes $(MINUTES)
