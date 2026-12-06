@@ -25,6 +25,7 @@ COPY pyproject.toml uv.lock ./
 COPY libs/common/pyproject.toml libs/common/pyproject.toml
 COPY libs/kalshi_client/pyproject.toml libs/kalshi_client/pyproject.toml
 COPY services/ingester/pyproject.toml services/ingester/pyproject.toml
+COPY services/signals/pyproject.toml services/signals/pyproject.toml
 RUN uv sync --frozen --no-dev --all-packages --no-install-workspace
 
 COPY alembic.ini ./

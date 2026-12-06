@@ -2,6 +2,28 @@
 # Application services and the dashboard are added by their own work packages.
 name: kalshi-trader
 
+# The Python services and tools share one image (infra/python.Dockerfile).
+x-python-app: &python-app
+    build:
+      context: ..
+      dockerfile: infra/python.Dockerfile
+    image: kalshi-trader-tools:local
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      # Reach Postgres and Redis by their service names on the compose network.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kalshi}:${POSTGRES_PASSWORD:-kalshi-local-dev}@postgres:5432/${POSTGRES_DB:-kalshi}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      # The Kalshi key, read-only. Set KALSHI_PRIVATE_KEY_PATH=./secrets/<file>.pem in .env.
+      - ../secrets:/app/secrets:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 services:
   postgres:
     # PostgreSQL 16 with the TimescaleDB extension preinstalled. The image's init
@@ -41,30 +63,27 @@ services:
       retries: 20
 
   tools:
-    # Python tools in a container (migrations, catalog sync, ingester), for
-    # machines where the local Python can't run (Windows Smart App Control).
+    # Python tools in a container (migrations, catalog sync, ingester, signals),
+    # for machines where the local Python can't run (Windows Smart App Control).
     # Only started on demand: `make docker-migrate`, `make docker-seed`,
-    # `make docker-book-check`.
+    # `make docker-book-check`, `make docker-signals-report`.
+    <<: *python-app
     profiles: ["tools"]
-    build:
-      context: ..
-      dockerfile: infra/python.Dockerfile
-    image: kalshi-trader-tools:local
-    env_file:
-      - path: ../.env
-        required: false
+
+  signals:
+    # WP1.2: fetches NWS forecasts and observations on a schedule into raw_signals.
+    # Runs in the background and restarts itself: `make docker-signals`.
+    <<: *python-app
+    profiles: ["signals"]
+    command: ["python", "-m", "signals", "run"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SIGNALS_METRICS_PORT:-9102}:9102"
     environment:
-      # Reach Postgres and Redis by their service names on the compose network.
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kalshi}:${POSTGRES_PASSWORD:-kalshi-local-dev}@postgres:5432/${POSTGRES_DB:-kalshi}
       REDIS_URL: redis://redis:6379/0
-    volumes:
-      # The Kalshi key, read-only. Set KALSHI_PRIVATE_KEY_PATH=./secrets/<file>.pem in .env.
-      - ../secrets:/app/secrets:ro
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      # Inside the container the metrics port is fixed; the host port above is configurable.
+      SIGNALS_METRICS_PORT: "9102"
 
 volumes:
   pgdata:

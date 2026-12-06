@@ -9,9 +9,10 @@ ENV_FILE := $(if $(wildcard .env),--env-file .env,)
 COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
 SERVICE ?=
 MINUTES ?= 60
+HOURS ?= 48
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check docker-build docker-migrate docker-seed docker-book-check
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check signals signals-once signals-report docker-build docker-migrate docker-seed docker-book-check docker-signals docker-signals-once docker-signals-report docker-signals-stop
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -71,6 +72,15 @@ ingester: ## Run the market data ingester in the foreground (Ctrl+C stops it)
 book-check: ## Run the ingester, then report how often local books matched REST: make book-check MINUTES=60
 	uv run python -m ingester verify --minutes $(MINUTES)
 
+signals: ## Run the NWS signals service in the foreground (Ctrl+C stops it)
+	uv run python -m signals run
+
+signals-once: ## Fetch every NWS product once and print what was stored
+	uv run python -m signals once
+
+signals-report: ## Check stored NWS data has no long gaps: make signals-report HOURS=48
+	uv run python -m signals report --hours $(HOURS)
+
 # The same commands inside Docker, for machines where the local Python can't run
 # (for example Windows with Smart App Control on). Needs only Docker Desktop.
 TOOLS := $(COMPOSE) --profile tools run --rm tools
@@ -86,3 +96,15 @@ docker-seed: docker-build ## make seed, inside Docker
 
 docker-book-check: docker-build ## make book-check, inside Docker: make docker-book-check MINUTES=60
 	$(TOOLS) python -m ingester verify --minutes $(MINUTES)
+
+docker-signals: docker-build ## Start the signals service in the background (restarts itself)
+	$(COMPOSE) --profile signals up -d signals
+
+docker-signals-once: docker-build ## make signals-once, inside Docker
+	$(TOOLS) python -m signals once
+
+docker-signals-report: docker-build ## make signals-report, inside Docker: make docker-signals-report HOURS=48
+	$(TOOLS) python -m signals report --hours $(HOURS)
+
+docker-signals-stop: ## Stop the background signals service
+	$(COMPOSE) --profile signals stop signals
