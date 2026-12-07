@@ -11,7 +11,7 @@ SERVICE ?=
 MINUTES ?= 60
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check docker-build docker-migrate docker-seed docker-book-check
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -29,7 +29,7 @@ ps: ## Show container status
 	$(COMPOSE) ps
 
 logs: ## Follow logs: make logs SERVICE=postgres
-	$(COMPOSE) logs -f --tail=200 $(SERVICE)
+	$(COMPOSE) --profile app logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
 	uv run python -m ruff check .
@@ -71,6 +71,12 @@ ingester: ## Run the market data ingester in the foreground (Ctrl+C stops it)
 book-check: ## Run the ingester, then report how often local books matched REST: make book-check MINUTES=60
 	uv run python -m ingester verify --minutes $(MINUTES)
 
+api: ## Run the API backend in the foreground on http://localhost:8000 (Ctrl+C stops it)
+	uv run python -m api run
+
+openapi: ## Export the API's OpenAPI schema to docs/api/openapi.json
+	uv run python -m api openapi
+
 # The same commands inside Docker, for machines where the local Python can't run
 # (for example Windows with Smart App Control on). Needs only Docker Desktop.
 TOOLS := $(COMPOSE) --profile tools run --rm tools
@@ -86,3 +92,12 @@ docker-seed: docker-build ## make seed, inside Docker
 
 docker-book-check: docker-build ## make book-check, inside Docker: make docker-book-check MINUTES=60
 	$(TOOLS) python -m ingester verify --minutes $(MINUTES)
+
+docker-api-secret: docker-build ## Print a random API_SESSION_SECRET to paste into .env
+	$(TOOLS) python -c "import secrets; print(secrets.token_urlsafe(48))"
+
+docker-api: ## Start the API backend in the background on http://localhost:8000
+	$(COMPOSE) --profile app up -d --build --wait api
+
+docker-api-stop: ## Stop the background API backend
+	$(COMPOSE) --profile app stop api
