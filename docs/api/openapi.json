@@ -1,0 +1,3271 @@
+{
+  "components": {
+    "schemas": {
+      "Action": {
+        "description": "Order action.",
+        "enum": [
+          "buy",
+          "sell"
+        ],
+        "title": "Action",
+        "type": "string"
+      },
+      "AuditEntry": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ts",
+          "actor",
+          "action",
+          "target",
+          "mode",
+          "details",
+          "correlation_id"
+        ],
+        "title": "AuditEntry",
+        "type": "object"
+      },
+      "BookLevel": {
+        "properties": {
+          "count": {
+            "description": "Contract count as a fixed-point decimal string with up to 2 places",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "title": "Count",
+            "type": "string"
+          },
+          "price": {
+            "description": "Contract price in dollars between 0 and 1, fixed-point string",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "title": "Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price",
+          "count"
+        ],
+        "title": "BookLevel",
+        "type": "object"
+      },
+      "BookSnapshot": {
+        "description": "The most recent stored order book for one market.",
+        "properties": {
+          "best_no_ask": {
+            "anyOf": [
+              {
+                "description": "Contract price in dollars between 0 and 1, fixed-point string",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best No Ask"
+          },
+          "best_no_bid": {
+            "anyOf": [
+              {
+                "description": "Contract price in dollars between 0 and 1, fixed-point string",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best No Bid"
+          },
+          "best_yes_ask": {
+            "anyOf": [
+              {
+                "description": "Contract price in dollars between 0 and 1, fixed-point string",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Yes Ask"
+          },
+          "best_yes_bid": {
+            "anyOf": [
+              {
+                "description": "Contract price in dollars between 0 and 1, fixed-point string",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Yes Bid"
+          },
+          "exchange_ts": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Ts"
+          },
+          "market_ticker": {
+            "title": "Market Ticker",
+            "type": "string"
+          },
+          "no_bids": {
+            "items": {
+              "$ref": "#/components/schemas/BookLevel"
+            },
+            "title": "No Bids",
+            "type": "array"
+          },
+          "received_ts": {
+            "format": "date-time",
+            "title": "Received Ts",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "yes_bids": {
+            "items": {
+              "$ref": "#/components/schemas/BookLevel"
+            },
+            "title": "Yes Bids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "market_ticker",
+          "received_ts",
+          "exchange_ts",
+          "seq",
+          "yes_bids",
+          "no_bids",
+          "best_yes_bid",
+          "best_yes_ask",
+          "best_no_bid",
+          "best_no_ask"
+        ],
+        "title": "BookSnapshot",
+        "type": "object"
+      },
+      "BotState": {
+        "description": "Kill switch state for one mode. A mode with no row has trading off (fails closed).",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "trading_enabled": {
+            "title": "Trading Enabled",
+            "type": "boolean"
+          },
+          "tripped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tripped At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          }
+        },
+        "required": [
+          "mode",
+          "trading_enabled",
+          "reason",
+          "tripped_at",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "BotState",
+        "type": "object"
+      },
+      "DailyPnl": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "ending_equity": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Ending Equity",
+            "type": "string"
+          },
+          "fees": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Fees",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "peak_equity": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Peak Equity",
+            "type": "string"
+          },
+          "realized_pnl": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Realized Pnl",
+            "type": "string"
+          },
+          "starting_equity": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Starting Equity",
+            "type": "string"
+          },
+          "trade_count": {
+            "title": "Trade Count",
+            "type": "integer"
+          },
+          "unrealized_pnl": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Unrealized Pnl",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "day",
+          "starting_equity",
+          "ending_equity",
+          "peak_equity",
+          "realized_pnl",
+          "unrealized_pnl",
+          "fees",
+          "trade_count",
+          "updated_at"
+        ],
+        "title": "DailyPnl",
+        "type": "object"
+      },
+      "DecisionOut": {
+        "description": "A strategy decision: a trade (with its intent and risk verdict) or a skip.",
+        "properties": {
+          "correlation_id": {
+            "format": "uuid",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decision_id": {
+            "format": "uuid",
+            "title": "Decision Id",
+            "type": "string"
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent"
+          },
+          "intent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent Id"
+          },
+          "market_ticker": {
+            "title": "Market Ticker",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "model_probability": {
+            "anyOf": [
+              {
+                "description": "Probability between 0 and 1 as a fixed-point string",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Probability"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/DecisionOutcome"
+          },
+          "prediction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prediction Id"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "description": "Contract price in dollars between 0 and 1, fixed-point string",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "risk_approved_count": {
+            "anyOf": [
+              {
+                "description": "Contract count as a fixed-point decimal string with up to 2 places",
+                "examples": [
+                  "10.00"
+                ],
+                "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Approved Count"
+          },
+          "risk_decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Decided At"
+          },
+          "risk_reasons": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Reasons"
+          },
+          "risk_verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiskVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategy": {
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_id",
+          "mode",
+          "decided_at",
+          "strategy",
+          "market_ticker",
+          "outcome",
+          "reason",
+          "prediction_id",
+          "model_probability",
+          "price",
+          "fee",
+          "edge",
+          "intent_id",
+          "intent",
+          "risk_verdict",
+          "risk_approved_count",
+          "risk_reasons",
+          "risk_decided_at",
+          "correlation_id"
+        ],
+        "title": "DecisionOut",
+        "type": "object"
+      },
+      "DecisionOutcome": {
+        "description": "What a strategy decided for a market. Skips are recorded too.",
+        "enum": [
+          "trade",
+          "skip"
+        ],
+        "title": "DecisionOutcome",
+        "type": "string"
+      },
+      "FillOut": {
+        "description": "One (paper or real) trade: part or all of an order that executed.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "client_order_id": {
+            "format": "uuid",
+            "title": "Client Order Id",
+            "type": "string"
+          },
+          "correlation_id": {
+            "format": "uuid",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "count": {
+            "description": "Contract count as a fixed-point decimal string with up to 2 places",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "title": "Count",
+            "type": "string"
+          },
+          "exchange_order_id": {
+            "title": "Exchange Order Id",
+            "type": "string"
+          },
+          "exchange_ts": {
+            "format": "date-time",
+            "title": "Exchange Ts",
+            "type": "string"
+          },
+          "fee": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Fee",
+            "type": "string"
+          },
+          "fill_id": {
+            "title": "Fill Id",
+            "type": "string"
+          },
+          "is_taker": {
+            "title": "Is Taker",
+            "type": "boolean"
+          },
+          "market_ticker": {
+            "title": "Market Ticker",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "price": {
+            "description": "Contract price in dollars between 0 and 1, fixed-point string",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "title": "Price",
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          }
+        },
+        "required": [
+          "fill_id",
+          "client_order_id",
+          "exchange_order_id",
+          "mode",
+          "market_ticker",
+          "side",
+          "action",
+          "price",
+          "count",
+          "fee",
+          "is_taker",
+          "exchange_ts",
+          "correlation_id"
+        ],
+        "title": "FillOut",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthOut": {
+        "description": "Public liveness check. Says only whether the API can reach its stores.",
+        "properties": {
+          "database": {
+            "title": "Database",
+            "type": "boolean"
+          },
+          "redis": {
+            "title": "Redis",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "database",
+          "redis"
+        ],
+        "title": "HealthOut",
+        "type": "object"
+      },
+      "KillSwitchRequest": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "paper",
+              "demo",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "reason": {
+            "default": "stopped from the dashboard",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "KillSwitchRequest",
+        "type": "object"
+      },
+      "LoginRequest": {
+        "properties": {
+          "password": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "MarketDetail": {
+        "properties": {
+          "book": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "close_time": {
+            "format": "date-time",
+            "title": "Close Time",
+            "type": "string"
+          },
+          "event_ticker": {
+            "title": "Event Ticker",
+            "type": "string"
+          },
+          "open_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Time"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Side"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules_primary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rules Primary"
+          },
+          "rules_secondary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rules Secondary"
+          },
+          "series_ticker": {
+            "title": "Series Ticker",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MarketStatus"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "event_ticker",
+          "series_ticker",
+          "title",
+          "subtitle",
+          "category",
+          "status",
+          "result",
+          "open_time",
+          "close_time",
+          "updated_at",
+          "rules_primary",
+          "rules_secondary"
+        ],
+        "title": "MarketDetail",
+        "type": "object"
+      },
+      "MarketOut": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "close_time": {
+            "format": "date-time",
+            "title": "Close Time",
+            "type": "string"
+          },
+          "event_ticker": {
+            "title": "Event Ticker",
+            "type": "string"
+          },
+          "open_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Time"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Side"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series_ticker": {
+            "title": "Series Ticker",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MarketStatus"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "event_ticker",
+          "series_ticker",
+          "title",
+          "subtitle",
+          "category",
+          "status",
+          "result",
+          "open_time",
+          "close_time",
+          "updated_at"
+        ],
+        "title": "MarketOut",
+        "type": "object"
+      },
+      "MarketStatus": {
+        "description": "Lifecycle of a market, normalized from Kalshi's market and lifecycle data.",
+        "enum": [
+          "unopened",
+          "open",
+          "paused",
+          "closed",
+          "determined",
+          "settled"
+        ],
+        "title": "MarketStatus",
+        "type": "string"
+      },
+      "Mode": {
+        "description": "Trading mode. Only market data source and execution adapter differ between modes.",
+        "enum": [
+          "backtest",
+          "demo",
+          "paper",
+          "live"
+        ],
+        "title": "Mode",
+        "type": "string"
+      },
+      "OrderOut": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "client_order_id": {
+            "format": "uuid",
+            "title": "Client Order Id",
+            "type": "string"
+          },
+          "correlation_id": {
+            "format": "uuid",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "count": {
+            "description": "Contract count as a fixed-point decimal string with up to 2 places",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "title": "Count",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "exchange_order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Order Id"
+          },
+          "exchange_ts": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Ts"
+          },
+          "filled_count": {
+            "description": "Contract count as a fixed-point decimal string with up to 2 places",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "title": "Filled Count",
+            "type": "string"
+          },
+          "intent_id": {
+            "format": "uuid",
+            "title": "Intent Id",
+            "type": "string"
+          },
+          "limit_price": {
+            "description": "Contract price in dollars between 0 and 1, fixed-point string",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "title": "Limit Price",
+            "type": "string"
+          },
+          "market_ticker": {
+            "title": "Market Ticker",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "post_only": {
+            "title": "Post Only",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "remaining_count": {
+            "description": "Contract count as a fixed-point decimal string with up to 2 places",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "title": "Remaining Count",
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_order_id",
+          "exchange_order_id",
+          "intent_id",
+          "mode",
+          "market_ticker",
+          "side",
+          "action",
+          "limit_price",
+          "count",
+          "filled_count",
+          "remaining_count",
+          "post_only",
+          "status",
+          "reason",
+          "exchange_ts",
+          "correlation_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "OrderOut",
+        "type": "object"
+      },
+      "OrderStatus": {
+        "description": "Order state reported by the execution service. Event type is ``order.<status>``.",
+        "enum": [
+          "submitted",
+          "resting",
+          "canceled",
+          "rejected",
+          "executed"
+        ],
+        "title": "OrderStatus",
+        "type": "string"
+      },
+      "Overview": {
+        "description": "Headline numbers for one mode, for the dashboard's first page.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bot": {
+            "$ref": "#/components/schemas/BotState"
+          },
+          "decisions_today": {
+            "title": "Decisions Today",
+            "type": "integer"
+          },
+          "fees_total": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Fees Total",
+            "type": "string"
+          },
+          "fills_today": {
+            "title": "Fills Today",
+            "type": "integer"
+          },
+          "latest_pnl": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyPnl"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "open_orders": {
+            "title": "Open Orders",
+            "type": "integer"
+          },
+          "open_positions": {
+            "title": "Open Positions",
+            "type": "integer"
+          },
+          "realized_pnl_total": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Realized Pnl Total",
+            "type": "string"
+          },
+          "trades_today": {
+            "title": "Trades Today",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "as_of",
+          "bot",
+          "latest_pnl",
+          "open_positions",
+          "open_orders",
+          "fills_today",
+          "decisions_today",
+          "trades_today",
+          "realized_pnl_total",
+          "fees_total"
+        ],
+        "title": "Overview",
+        "type": "object"
+      },
+      "PositionOut": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "average_price": {
+            "anyOf": [
+              {
+                "description": "Contract price in dollars between 0 and 1, fixed-point string",
+                "examples": [
+                  "0.5600"
+                ],
+                "pattern": "^\\d+(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Price"
+          },
+          "cost_basis": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Cost Basis",
+            "type": "string"
+          },
+          "fees_paid": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Fees Paid",
+            "type": "string"
+          },
+          "market_ticker": {
+            "title": "Market Ticker",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "position": {
+            "description": "Contract count as a fixed-point decimal string with up to 2 places",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "title": "Position",
+            "type": "string"
+          },
+          "realized_pnl": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Realized Pnl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "market_ticker",
+          "position",
+          "average_price",
+          "cost_basis",
+          "realized_pnl",
+          "fees_paid",
+          "as_of"
+        ],
+        "title": "PositionOut",
+        "type": "object"
+      },
+      "PredictionOut": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "correlation_id": {
+            "format": "uuid",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "market_ticker": {
+            "title": "Market Ticker",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "prediction_id": {
+            "format": "uuid",
+            "title": "Prediction Id",
+            "type": "string"
+          },
+          "probability": {
+            "description": "Probability between 0 and 1 as a fixed-point string",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "title": "Probability",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prediction_id",
+          "mode",
+          "market_ticker",
+          "model",
+          "model_version",
+          "probability",
+          "as_of",
+          "expires_at",
+          "correlation_id"
+        ],
+        "title": "PredictionOut",
+        "type": "object"
+      },
+      "ResumeRequest": {
+        "properties": {
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "paper",
+              "demo",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "reason",
+          "confirm"
+        ],
+        "title": "ResumeRequest",
+        "type": "object"
+      },
+      "RiskLimitsOut": {
+        "properties": {
+          "kelly_fraction": {
+            "title": "Kelly Fraction",
+            "type": "string"
+          },
+          "low_price_extra_margin": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Low Price Extra Margin",
+            "type": "string"
+          },
+          "low_price_threshold": {
+            "description": "Contract price in dollars between 0 and 1, fixed-point string",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^\\d+(\\.\\d{1,4})?$",
+            "title": "Low Price Threshold",
+            "type": "string"
+          },
+          "max_book_age_seconds": {
+            "title": "Max Book Age Seconds",
+            "type": "string"
+          },
+          "max_category_exposure": {
+            "title": "Max Category Exposure",
+            "type": "string"
+          },
+          "max_daily_loss": {
+            "title": "Max Daily Loss",
+            "type": "string"
+          },
+          "max_drawdown": {
+            "title": "Max Drawdown",
+            "type": "string"
+          },
+          "max_event_exposure": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Max Event Exposure",
+            "type": "string"
+          },
+          "max_market_exposure": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Max Market Exposure",
+            "type": "string"
+          },
+          "max_order_cost": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Max Order Cost",
+            "type": "string"
+          },
+          "max_orders_per_minute": {
+            "title": "Max Orders Per Minute",
+            "type": "integer"
+          },
+          "max_total_exposure": {
+            "title": "Max Total Exposure",
+            "type": "string"
+          },
+          "min_edge": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Min Edge",
+            "type": "string"
+          }
+        },
+        "required": [
+          "max_order_cost",
+          "max_market_exposure",
+          "max_event_exposure",
+          "max_category_exposure",
+          "max_total_exposure",
+          "max_daily_loss",
+          "max_drawdown",
+          "max_orders_per_minute",
+          "min_edge",
+          "low_price_threshold",
+          "low_price_extra_margin",
+          "max_book_age_seconds",
+          "kelly_fraction"
+        ],
+        "title": "RiskLimitsOut",
+        "type": "object"
+      },
+      "RiskVerdict": {
+        "description": "The risk engine's answer to an intent, stored on its decision row.",
+        "enum": [
+          "approved",
+          "rejected"
+        ],
+        "title": "RiskVerdict",
+        "type": "string"
+      },
+      "ServiceHeartbeat": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "instance",
+          "status",
+          "detail",
+          "last_seen"
+        ],
+        "title": "ServiceHeartbeat",
+        "type": "object"
+      },
+      "SessionOut": {
+        "properties": {
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "required": [
+          "authenticated"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
+      "SettingsOut": {
+        "description": "Effective configuration, read only. Secrets are never included.",
+        "properties": {
+          "dashboard_public_demo": {
+            "title": "Dashboard Public Demo",
+            "type": "boolean"
+          },
+          "kalshi_env": {
+            "title": "Kalshi Env",
+            "type": "string"
+          },
+          "llm_daily_budget_usd": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Llm Daily Budget Usd",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskLimitsOut"
+          }
+        },
+        "required": [
+          "mode",
+          "kalshi_env",
+          "dashboard_public_demo",
+          "llm_daily_budget_usd",
+          "risk"
+        ],
+        "title": "SettingsOut",
+        "type": "object"
+      },
+      "SettlementOut": {
+        "properties": {
+          "fees": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Fees",
+            "type": "string"
+          },
+          "market_ticker": {
+            "title": "Market Ticker",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "no_count": {
+            "description": "Contract count as a fixed-point decimal string with up to 2 places",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "title": "No Count",
+            "type": "string"
+          },
+          "realized_pnl": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Realized Pnl",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "revenue": {
+            "description": "Dollar amount as a fixed-point decimal string with up to 4 places",
+            "examples": [
+              "0.5600"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+            "title": "Revenue",
+            "type": "string"
+          },
+          "settled_at": {
+            "format": "date-time",
+            "title": "Settled At",
+            "type": "string"
+          },
+          "yes_count": {
+            "description": "Contract count as a fixed-point decimal string with up to 2 places",
+            "examples": [
+              "10.00"
+            ],
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "title": "Yes Count",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "market_ticker",
+          "result",
+          "settled_at",
+          "yes_count",
+          "no_count",
+          "revenue",
+          "fees",
+          "realized_pnl"
+        ],
+        "title": "SettlementOut",
+        "type": "object"
+      },
+      "Side": {
+        "description": "Contract side. A YES contract pays $1 if the market resolves YES.",
+        "enum": [
+          "yes",
+          "no"
+        ],
+        "title": "Side",
+        "type": "string"
+      },
+      "SignalOut": {
+        "properties": {
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "signal_id": {
+            "format": "uuid",
+            "title": "Signal Id",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "values": {
+            "additionalProperties": true,
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "signal_id",
+          "provider",
+          "name",
+          "subject",
+          "fetched_at",
+          "valid_from",
+          "valid_to",
+          "values"
+        ],
+        "title": "SignalOut",
+        "type": "object"
+      },
+      "StatusOut": {
+        "description": "What is running: last heartbeat per service and the newest stored data.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "heartbeats": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceHeartbeat"
+            },
+            "title": "Heartbeats",
+            "type": "array"
+          },
+          "last_book_snapshot": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Book Snapshot"
+          },
+          "last_public_trade": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Public Trade"
+          },
+          "last_signal": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Signal"
+          },
+          "markets_open": {
+            "title": "Markets Open",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "heartbeats",
+          "last_book_snapshot",
+          "last_public_trade",
+          "last_signal",
+          "markets_open"
+        ],
+        "title": "StatusOut",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "REST and live events for the kalshi-trader dashboard. Every route except `/health` and `/auth/*` needs a session from `POST /auth/login`. Money, prices and contract counts are exact decimal strings.",
+    "title": "kalshi-trader API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/audit-log": {
+      "get": {
+        "description": "Control actions (kill switch and so on), newest first.",
+        "operationId": "list_audit_log",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntry"
+                  },
+                  "title": "Response List Audit Log",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Audit Log",
+        "tags": [
+          "control"
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "description": "Check the password and start a session (sets an HttpOnly cookie).\n\nThe token is also returned in the ``X-Session-Token`` header for scripts.",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "description": "Clear the session cookie. (Tokens are stateless; they also expire on their own.)",
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Logout",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "description": "Whether the caller is logged in. Never fails, so the dashboard can ask before login.",
+        "operationId": "session",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/bot-state": {
+      "get": {
+        "description": "Kill switch state for paper, demo and live.",
+        "operationId": "list_bot_state",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BotState"
+                  },
+                  "title": "Response List Bot State",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Bot State",
+        "tags": [
+          "control"
+        ]
+      }
+    },
+    "/decisions": {
+      "get": {
+        "description": "Strategy decisions, trades and skips alike, newest first.",
+        "operationId": "list_decisions",
+        "parameters": [
+          {
+            "description": "Trading mode; defaults to MODE.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Trading mode; defaults to MODE.",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "Market ticker.",
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Market ticker.",
+              "title": "Market"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DecisionOutcome"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Outcome"
+            }
+          },
+          {
+            "description": "Only rows strictly older than this time (paging).",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows strictly older than this time (paging).",
+              "title": "Before"
+            }
+          },
+          {
+            "description": "Most rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Most rows to return.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DecisionOut"
+                  },
+                  "title": "Response List Decisions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Decisions",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/fills": {
+      "get": {
+        "description": "Executed trades (simulated ones in paper mode), newest first.",
+        "operationId": "list_fills",
+        "parameters": [
+          {
+            "description": "Trading mode; defaults to MODE.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Trading mode; defaults to MODE.",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "Market ticker.",
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Market ticker.",
+              "title": "Market"
+            }
+          },
+          {
+            "description": "Only rows strictly older than this time (paging).",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows strictly older than this time (paging).",
+              "title": "Before"
+            }
+          },
+          {
+            "description": "Most rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Most rows to return.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FillOut"
+                  },
+                  "title": "Response List Fills",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Fills",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Public liveness check: can the API reach Postgres and Redis?",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/kill-switch": {
+      "post": {
+        "description": "Stop trading in one mode now. Always allowed, even if trading is already off.",
+        "operationId": "trip_kill_switch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KillSwitchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trip Kill Switch",
+        "tags": [
+          "control"
+        ]
+      }
+    },
+    "/kill-switch/resume": {
+      "post": {
+        "description": "Turn trading back on in one mode. Needs a reason and ``confirm: true``.",
+        "operationId": "resume_trading",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BotState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Trading",
+        "tags": [
+          "control"
+        ]
+      }
+    },
+    "/markets": {
+      "get": {
+        "description": "Markets in the catalog, soonest to close first.",
+        "operationId": "list_markets",
+        "parameters": [
+          {
+            "description": "Any of these statuses.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/MarketStatus"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any of these statuses.",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Series"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          {
+            "description": "Most rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "description": "Most rows to return.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MarketOut"
+                  },
+                  "title": "Response List Markets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Markets",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/markets/{ticker}": {
+      "get": {
+        "description": "One market with its rules and latest stored order book.",
+        "operationId": "get_market",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "title": "Ticker",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Market",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/orders": {
+      "get": {
+        "description": "Our orders, newest first. ``status=submitted&status=resting`` gives open orders.",
+        "operationId": "list_orders",
+        "parameters": [
+          {
+            "description": "Trading mode; defaults to MODE.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Trading mode; defaults to MODE.",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "Market ticker.",
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Market ticker.",
+              "title": "Market"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderStatus"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Only rows strictly older than this time (paging).",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows strictly older than this time (paging).",
+              "title": "Before"
+            }
+          },
+          {
+            "description": "Most rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Most rows to return.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderOut"
+                  },
+                  "title": "Response List Orders",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Orders",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/overview": {
+      "get": {
+        "description": "Kill switch state, latest equity and today's activity for one mode.\n\n\"Today\" is the current UTC day.",
+        "operationId": "overview",
+        "parameters": [
+          {
+            "description": "Defaults to MODE.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Defaults to MODE.",
+              "title": "Mode"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overview",
+        "tags": [
+          "overview"
+        ]
+      }
+    },
+    "/pnl/daily": {
+      "get": {
+        "description": "Daily P&L and equity, oldest first (ready to draw as an equity curve).",
+        "operationId": "list_daily_pnl",
+        "parameters": [
+          {
+            "description": "Trading mode; defaults to MODE.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Trading mode; defaults to MODE.",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "First day to include.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day to include.",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 366,
+              "maximum": 3660,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DailyPnl"
+                  },
+                  "title": "Response List Daily Pnl",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Daily Pnl",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/positions": {
+      "get": {
+        "description": "Current holdings per market, most recently changed first.",
+        "operationId": "list_positions",
+        "parameters": [
+          {
+            "description": "Trading mode; defaults to MODE.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Trading mode; defaults to MODE.",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "Also markets now at zero.",
+            "in": "query",
+            "name": "include_flat",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also markets now at zero.",
+              "title": "Include Flat",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PositionOut"
+                  },
+                  "title": "Response List Positions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Positions",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/predictions": {
+      "get": {
+        "description": "Model probabilities, newest first.",
+        "operationId": "list_predictions",
+        "parameters": [
+          {
+            "description": "Trading mode; defaults to MODE.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Trading mode; defaults to MODE.",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "Market ticker.",
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Market ticker.",
+              "title": "Market"
+            }
+          },
+          {
+            "description": "Only rows strictly older than this time (paging).",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows strictly older than this time (paging).",
+              "title": "Before"
+            }
+          },
+          {
+            "description": "Most rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Most rows to return.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PredictionOut"
+                  },
+                  "title": "Response List Predictions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Predictions",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/settings": {
+      "get": {
+        "description": "The configuration services are running with. No secrets.",
+        "operationId": "get_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "control"
+        ]
+      }
+    },
+    "/settlements": {
+      "get": {
+        "description": "How markets we held settled, newest first.",
+        "operationId": "list_settlements",
+        "parameters": [
+          {
+            "description": "Trading mode; defaults to MODE.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Mode"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Trading mode; defaults to MODE.",
+              "title": "Mode"
+            }
+          },
+          {
+            "description": "Only rows strictly older than this time (paging).",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows strictly older than this time (paging).",
+              "title": "Before"
+            }
+          },
+          {
+            "description": "Most rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Most rows to return.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettlementOut"
+                  },
+                  "title": "Response List Settlements",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Settlements",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/signals": {
+      "get": {
+        "description": "Raw signals (for example NWS forecasts and observations), newest fetch first.",
+        "operationId": "list_signals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          },
+          {
+            "description": "e.g. a station",
+            "in": "query",
+            "name": "subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "e.g. a station",
+              "title": "Subject"
+            }
+          },
+          {
+            "description": "Only rows strictly older than this time (paging).",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only rows strictly older than this time (paging).",
+              "title": "Before"
+            }
+          },
+          {
+            "description": "Most rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Most rows to return.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SignalOut"
+                  },
+                  "title": "Response List Signals",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Signals",
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/status": {
+      "get": {
+        "description": "Which services are alive (latest heartbeat each) and how fresh the stored data is.",
+        "operationId": "system_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Status",
+        "tags": [
+          "overview"
+        ]
+      }
+    }
+  }
+}

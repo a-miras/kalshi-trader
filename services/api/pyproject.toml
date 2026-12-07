@@ -1,0 +1,24 @@
+[project]
+name = "api"
+version = "0.1.0"
+description = "API backend: REST for the core tables, a live event WebSocket, single-user auth, kill switch."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "common",
+    "fastapi>=0.165.2",
+    "prometheus-client>=0.26.0",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+api = "api.__main__:main"
+
+[tool.uv.sources]
+common = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/api"]
