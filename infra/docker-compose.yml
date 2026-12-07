@@ -100,6 +100,25 @@ services:
       redis:
         condition: service_healthy
 
+  dashboard:
+    # Web dashboard (WP1.9) on http://localhost:3000. Only started on demand:
+    # `make docker-dashboard`. Pages call /api/..., which it forwards to the api
+    # service; the browser opens the live-events WebSocket to the API directly
+    # on localhost:8000.
+    profiles: ["app"]
+    build:
+      context: ../dashboard
+      dockerfile: ../infra/dashboard.Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:8000
+    image: kalshi-trader-dashboard:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   pgdata:
   redisdata:
