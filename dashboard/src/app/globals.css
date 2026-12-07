@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface: #11151c;
+  --color-panel: #171c25;
+  --color-edge: #263040;
+  --color-muted: #8b97a8;
+  --color-gain: #22c55e;
+  --color-loss: #ef4444;
+  --color-accent: #60a5fa;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-surface);
+  color: #e6ebf2;
+  font-feature-settings: "tnum";
+}
