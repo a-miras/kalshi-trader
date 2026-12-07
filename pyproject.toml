@@ -7,6 +7,7 @@ requires-python = ">=3.12,<3.13"
 license = "MIT"
 dependencies = [
     "alembic>=1.20.1",
+    "api",
     "common",
     "ingester",
     "kalshi-client",
@@ -18,15 +19,17 @@ package = false
 
 [tool.uv.workspace]
 # Add each library and service here as its work package creates it.
-members = ["libs/common", "libs/kalshi_client", "services/ingester"]
+members = ["libs/common", "libs/kalshi_client", "services/api", "services/ingester"]
 
 [tool.uv.sources]
+api = { workspace = true }
 common = { workspace = true }
 ingester = { workspace = true }
 kalshi-client = { workspace = true }
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.1",
     "hypothesis>=6.170.26",
     "mypy>=2.4.1",
     "psycopg[binary]>=3.3.9",
@@ -69,6 +72,8 @@ files = [
     "libs/common/tests",
     "libs/kalshi_client/src",
     "libs/kalshi_client/tests",
+    "services/api/src",
+    "services/api/tests",
     "services/ingester/src",
     "services/ingester/tests",
     "tests",
