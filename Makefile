@@ -9,9 +9,10 @@ ENV_FILE := $(if $(wildcard .env),--env-file .env,)
 COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
 SERVICE ?=
 MINUTES ?= 60
+HOURS ?= 48
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -30,7 +31,7 @@ ps: ## Show container status
 	$(COMPOSE) ps
 
 logs: ## Follow logs: make logs SERVICE=postgres
-	$(COMPOSE) --profile app logs -f --tail=200 $(SERVICE)
+	$(COMPOSE) --profile app --profile signals logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
 	uv run python -m ruff check .
@@ -75,6 +76,15 @@ ingester: ## Run the market data ingester in the foreground (Ctrl+C stops it)
 book-check: ## Run the ingester, then report how often local books matched REST: make book-check MINUTES=60
 	uv run python -m ingester verify --minutes $(MINUTES)
 
+signals: ## Run the NWS signals service in the foreground (Ctrl+C stops it)
+	uv run python -m signals run
+
+signals-once: ## Fetch every NWS product once and print what was stored
+	uv run python -m signals once
+
+signals-report: ## Check stored NWS data has no long gaps: make signals-report HOURS=48
+	uv run python -m signals report --hours $(HOURS)
+
 api: ## Run the API backend in the foreground on http://localhost:8000 (Ctrl+C stops it)
 	uv run python -m api run
 
@@ -100,6 +110,18 @@ docker-seed: docker-build ## make seed, inside Docker
 
 docker-book-check: docker-build ## make book-check, inside Docker: make docker-book-check MINUTES=60
 	$(TOOLS) python -m ingester verify --minutes $(MINUTES)
+
+docker-signals: docker-build ## Start the signals service in the background (restarts itself)
+	$(COMPOSE) --profile signals up -d signals
+
+docker-signals-once: docker-build ## make signals-once, inside Docker
+	$(TOOLS) python -m signals once
+
+docker-signals-report: docker-build ## make signals-report, inside Docker: make docker-signals-report HOURS=48
+	$(TOOLS) python -m signals report --hours $(HOURS)
+
+docker-signals-stop: ## Stop the background signals service
+	$(COMPOSE) --profile signals stop signals
 
 docker-api-secret: docker-build ## Print a random API_SESSION_SECRET to paste into .env
 	$(TOOLS) python -c "import secrets; print(secrets.token_urlsafe(48))"
