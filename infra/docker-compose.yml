@@ -85,6 +85,59 @@ services:
       # Inside the container the metrics port is fixed; the host port above is configurable.
       SIGNALS_METRICS_PORT: "9102"
 
+  api:
+    # API backend for the dashboard (WP1.8). Only started on demand: `make docker-api`.
+    # Needs API_PASSWORD and API_SESSION_SECRET in .env (see the API runbook).
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: infra/python.Dockerfile
+    image: kalshi-trader-api:local
+    command: ["python", "-m", "api", "run"]
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kalshi}:${POSTGRES_PASSWORD:-kalshi-local-dev}@postgres:5432/${POSTGRES_DB:-kalshi}
+      REDIS_URL: redis://redis:6379/0
+      # Listen on every interface inside the container; the port below is published
+      # to this computer only (127.0.0.1), never to the network.
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  dashboard:
+    # Web dashboard (WP1.9) on http://localhost:3000. Only started on demand:
+    # `make docker-dashboard`. Pages call /api/..., which it forwards to the api
+    # service; the browser opens the live-events WebSocket to the API directly
+    # on localhost:8000.
+    profiles: ["app"]
+    build:
+      context: ../dashboard
+      dockerfile: ../infra/dashboard.Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:8000
+    image: kalshi-trader-dashboard:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   pgdata:
   redisdata:

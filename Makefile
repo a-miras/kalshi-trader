@@ -12,13 +12,14 @@ MINUTES ?= 60
 HOURS ?= 48
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check signals signals-once signals-report docker-build docker-migrate docker-seed docker-book-check docker-signals docker-signals-once docker-signals-report docker-signals-stop
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
 
-install: ## Install Python and all dependencies into .venv
+install: ## Install Python and all dependencies into .venv, and the dashboard's into dashboard/node_modules
 	uv sync --all-packages
+	npm --prefix dashboard ci
 
 up: ## Start Postgres/TimescaleDB and Redis; wait until healthy
 	$(COMPOSE) up -d --wait
@@ -30,11 +31,12 @@ ps: ## Show container status
 	$(COMPOSE) ps
 
 logs: ## Follow logs: make logs SERVICE=postgres
-	$(COMPOSE) logs -f --tail=200 $(SERVICE)
+	$(COMPOSE) --profile app --profile signals logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
 	uv run python -m ruff check .
 	uv run python -m ruff format --check .
+	npm --prefix dashboard run lint
 
 fmt: ## Auto-fix lint issues and format code
 	uv run python -m ruff check --fix .
@@ -42,9 +44,11 @@ fmt: ## Auto-fix lint issues and format code
 
 typecheck: ## Static type check (mypy --strict)
 	uv run python -m mypy
+	npm --prefix dashboard run typecheck
 
 test: ## Run the test suite (pytest)
 	uv run python -m pytest
+	npm --prefix dashboard test
 
 check: lint typecheck test ## Everything CI runs on code
 
@@ -81,6 +85,16 @@ signals-once: ## Fetch every NWS product once and print what was stored
 signals-report: ## Check stored NWS data has no long gaps: make signals-report HOURS=48
 	uv run python -m signals report --hours $(HOURS)
 
+api: ## Run the API backend in the foreground on http://localhost:8000 (Ctrl+C stops it)
+	uv run python -m api run
+
+openapi: ## Export the API's OpenAPI schema to docs/api/openapi.json, then the dashboard's types
+	uv run python -m api openapi
+	npm --prefix dashboard run types
+
+dashboard: ## Run the dashboard dev server on http://localhost:3000 (needs `make api` running)
+	npm --prefix dashboard run dev
+
 # The same commands inside Docker, for machines where the local Python can't run
 # (for example Windows with Smart App Control on). Needs only Docker Desktop.
 TOOLS := $(COMPOSE) --profile tools run --rm tools
@@ -108,3 +122,18 @@ docker-signals-report: docker-build ## make signals-report, inside Docker: make 
 
 docker-signals-stop: ## Stop the background signals service
 	$(COMPOSE) --profile signals stop signals
+
+docker-api-secret: docker-build ## Print a random API_SESSION_SECRET to paste into .env
+	$(TOOLS) python -c "import secrets; print(secrets.token_urlsafe(48))"
+
+docker-api: ## Start the API backend in the background on http://localhost:8000
+	$(COMPOSE) --profile app up -d --build --wait api
+
+docker-api-stop: ## Stop the background API backend
+	$(COMPOSE) --profile app stop api
+
+docker-dashboard: ## Start the API and the dashboard in the background; open http://localhost:3000
+	$(COMPOSE) --profile app up -d --build --wait api dashboard
+
+docker-dashboard-stop: ## Stop the background dashboard and API
+	$(COMPOSE) --profile app stop dashboard api

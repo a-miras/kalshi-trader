@@ -252,7 +252,9 @@ def test_run_fetches_everything_at_start_and_stops_cleanly() -> None:
     fake = FakeNws()
     start = datetime(2026, 12, 6, 17, 0, tzinfo=UTC)
     fake.gridpoints[STATIONS["KNYC"].gridpoint] = gridpoint_properties(T0, start)
-    fake.observations["KNYC"] = [observation_properties("KNYC", T0 - timedelta(minutes=9))]
+    # This test runs on the real clock, so the reading must be recent.
+    recent = datetime.now(UTC) - timedelta(minutes=9)
+    fake.observations["KNYC"] = [observation_properties("KNYC", recent)]
 
     async def scenario() -> tuple[InMemorySignalStore, InMemoryPublisher]:
         async with fake.client() as client:
