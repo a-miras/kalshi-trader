@@ -9,6 +9,7 @@ members = [
     "ingester",
     "kalshi-client",
     "kalshi-trader",
+    "signals",
 ]
 
 [[package]]
@@ -250,6 +251,14 @@ requires-dist = [
     { name = "redis", specifier = ">=8.2.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.9" },
     { name = "structlog", specifier = ">=26.1.0" },
+]
+
+[[package]]
+name = "cronsim"
+version = "2.9"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/84/8e/954a8bfd82ce74157bbcf9f5510152f0f3d3927eed7923e016b97eee6099/cronsim-2.9-py3-none-any.whl", hash = "sha256:fcee664c9a206ac06913d8fc4b41b5fc1bd9c38b8242b0d5cb14d21f142b8bda", size = 14605, upload-time = "2026-11-23T08:30:36.143Z" },
 ]
 
 [[package]]
@@ -551,6 +560,7 @@ dependencies = [
     { name = "common" },
     { name = "ingester" },
     { name = "kalshi-client" },
+    { name = "signals" },
 ]
 
 [package.dev-dependencies]
@@ -571,6 +581,7 @@ requires-dist = [
     { name = "common", editable = "libs/common" },
     { name = "ingester", editable = "services/ingester" },
     { name = "kalshi-client", editable = "libs/kalshi_client" },
+    { name = "signals", editable = "services/signals" },
 ]
 
 [package.metadata.requires-dev]
@@ -920,6 +931,25 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/2e/09/28329441dfa2c463e2d377a69d4ebbe4d51665e9dbd49fb421f3bc80d775/ruff-0.17.6-py3-none-win32.whl", hash = "sha256:c2f4af6670b7a0501904e881bb3f1f24bd0d964dec1eedbd85f0eb73786e1128", size = 9966266, upload-time = "2026-11-19T15:56:21.581Z" },
     { url = "https://files.pythonhosted.org/packages/4b/9d/18ba9730addfc7554c70d6f171fb8dc2c08e774d9fb2b98e7946ef845c59/ruff-0.17.6-py3-none-win_amd64.whl", hash = "sha256:9cd2fd9923e9806b8b6b67a3469e2258e84bd4d21e45d5a1a690afdfb9c8e57d", size = 10365847, upload-time = "2026-11-19T15:56:23.582Z" },
     { url = "https://files.pythonhosted.org/packages/70/8a/59c33e2a64a4f9672f7f842a0dc522915cfbbaffd13d37d0cec57d1c5c5d/ruff-0.17.6-py3-none-win_arm64.whl", hash = "sha256:d8b14e1473dc86ab9069cf7a2ba5041dc012f59110201844ed04cfddf07055a0", size = 9926224, upload-time = "2026-11-19T15:56:25.269Z" },
+]
+
+[[package]]
+name = "signals"
+version = "0.1.0"
+source = { editable = "services/signals" }
+dependencies = [
+    { name = "common" },
+    { name = "cronsim" },
+    { name = "httpx" },
+    { name = "prometheus-client" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "common", editable = "libs/common" },
+    { name = "cronsim", specifier = ">=2.7" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "prometheus-client", specifier = ">=0.26.0" },
 ]
 
 [[package]]
