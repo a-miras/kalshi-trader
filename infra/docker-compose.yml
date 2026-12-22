@@ -115,6 +115,21 @@ services:
       # Inside the container the metrics port is fixed; the host port above is configurable.
       RISKSVC_METRICS_PORT: "9103"
 
+  engine:
+    # WP1.3: turns new forecasts into a probability for every open weather market.
+    # Runs in the background and restarts itself: `make docker-engine`.
+    <<: *python-app
+    profiles: ["engine"]
+    command: ["python", "-m", "engine", "run"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ENGINE_METRICS_PORT:-9107}:9107"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kalshi}:${POSTGRES_PASSWORD:-kalshi-local-dev}@postgres:5432/${POSTGRES_DB:-kalshi}
+      REDIS_URL: redis://redis:6379/0
+      # Inside the container the metrics port is fixed; the host port above is configurable.
+      ENGINE_METRICS_PORT: "9107"
+
   strategy:
     # WP1.4: compares predictions with prices after fees and requests trades.
     # Runs in the background and restarts itself: `make docker-strategy`.

@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "api",
     "common",
+    "engine",
     "execution",
     "ingester",
     "kalshi-client",
@@ -14,6 +15,7 @@ members = [
     "risk",
     "signals",
     "strategy",
+    "weather",
 ]
 
 [[package]]
@@ -330,6 +332,27 @@ wheels = [
 ]
 
 [[package]]
+name = "engine"
+version = "0.1.0"
+source = { editable = "services/engine" }
+dependencies = [
+    { name = "common" },
+    { name = "httpx" },
+    { name = "kalshi-client" },
+    { name = "prometheus-client" },
+    { name = "weather" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "common", editable = "libs/common" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "kalshi-client", editable = "libs/kalshi_client" },
+    { name = "prometheus-client", specifier = ">=0.26.0" },
+    { name = "weather", editable = "libs/weather" },
+]
+
+[[package]]
 name = "execution"
 version = "0.1.0"
 source = { editable = "services/execution" }
@@ -579,6 +602,7 @@ dependencies = [
     { name = "alembic" },
     { name = "api" },
     { name = "common" },
+    { name = "engine" },
     { name = "execution" },
     { name = "ingester" },
     { name = "kalshi-client" },
@@ -586,6 +610,7 @@ dependencies = [
     { name = "risk" },
     { name = "signals" },
     { name = "strategy" },
+    { name = "weather" },
 ]
 
 [package.dev-dependencies]
@@ -604,6 +629,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "api", editable = "services/api" },
     { name = "common", editable = "libs/common" },
+    { name = "engine", editable = "services/engine" },
     { name = "execution", editable = "services/execution" },
     { name = "ingester", editable = "services/ingester" },
     { name = "kalshi-client", editable = "libs/kalshi_client" },
@@ -611,6 +637,7 @@ requires-dist = [
     { name = "risk", editable = "services/risk" },
     { name = "signals", editable = "services/signals" },
     { name = "strategy", editable = "services/strategy" },
+    { name = "weather", editable = "libs/weather" },
 ]
 
 [package.metadata.requires-dev]
@@ -1002,7 +1029,9 @@ dependencies = [
     { name = "common" },
     { name = "cronsim" },
     { name = "httpx" },
+    { name = "kalshi-client" },
     { name = "prometheus-client" },
+    { name = "weather" },
 ]
 
 [package.metadata]
@@ -1010,7 +1039,9 @@ requires-dist = [
     { name = "common", editable = "libs/common" },
     { name = "cronsim", specifier = ">=2.7" },
     { name = "httpx", specifier = ">=0.29.0" },
+    { name = "kalshi-client", editable = "libs/kalshi_client" },
     { name = "prometheus-client", specifier = ">=0.26.0" },
+    { name = "weather", editable = "libs/weather" },
 ]
 
 [[package]]
@@ -1166,6 +1197,23 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b5/ed/e5edf642fd8ce51f4695d71ce6ac8a3396bf04ddc0c58fa1e88979096117/uvicorn-0.56.0.tar.gz", hash = "sha256:060a22a20146effda0dc29a84b500504a5645f357b796f2e53c075b39c3ca440", size = 116944, upload-time = "2026-12-07T13:56:52.882Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/89/03/e02c59c64b5e225d7a277e10586ac3e60ddb3c9ee839ce201313520d914a/uvicorn-0.56.0-py3-none-any.whl", hash = "sha256:978b4f27e7959078085df9213cc290aa1e3eb03de47dbee9dc3522dbd861827d", size = 88595, upload-time = "2026-12-07T13:56:51.747Z" },
+]
+
+[[package]]
+name = "weather"
+version = "0.1.0"
+source = { editable = "libs/weather" }
+dependencies = [
+    { name = "common" },
+    { name = "httpx" },
+    { name = "kalshi-client" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "common", editable = "libs/common" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "kalshi-client", editable = "libs/kalshi_client" },
 ]
 
 [[package]]
