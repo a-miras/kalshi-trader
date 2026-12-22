@@ -17,7 +17,7 @@ An event-driven, 24/7 trading system for [Kalshi](https://kalshi.com) prediction
 7. [Trading modes and safety](#trading-modes-and-safety)
 8. [Core concepts](#core-concepts)
 9. [Contracts between services](#contracts-between-services)
-10. [Instructions for Claude Code agents](#instructions-for-claude-code-agents)
+10. [Contributor instructions](#contributor-instructions)
 11. [Roadmap and work packages](#roadmap-and-work-packages)
 12. [Running costs](#running-costs)
 13. [Public repo and public dashboard policy](#public-repo-and-public-dashboard-policy)
@@ -297,9 +297,9 @@ Strategies are pure: no I/O, no clock reads (time comes in as data). That is wha
 
 ---
 
-## Instructions for Claude Code agents
+## Contributor instructions
 
-This repository is built by Claude Code agents working in parallel on the work packages below. Each agent should follow these rules.
+Work is split into the work packages below, which can be done in parallel. Every contributor should follow these rules.
 
 ### How to work
 
