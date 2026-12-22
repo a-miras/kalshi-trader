@@ -14,6 +14,7 @@ __all__ = [
     "Mode",
     "OrderStatus",
     "Side",
+    "SnapshotOrigin",
     "Source",
     "Stream",
 ]
@@ -33,6 +34,16 @@ class KalshiEnv(StrEnum):
 
     DEMO = "demo"
     PROD = "prod"
+
+
+class SnapshotOrigin(StrEnum):
+    """Why an order book snapshot was stored (ADR 0009)."""
+
+    EXCHANGE = "exchange"
+    """Kalshi sent it: after a start, reconnect or resync. Changes just before it
+    may be missing."""
+    TIMER = "timer"
+    """A copy of our own synced book. Nothing is missing before it."""
 
 
 class Side(StrEnum):

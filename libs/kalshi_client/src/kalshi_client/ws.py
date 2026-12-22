@@ -30,6 +30,7 @@ import random
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -45,6 +46,7 @@ from kalshi_client.rate_limit import Backoff
 from kalshi_client.signer import WS_SIGN_PATH, Signer
 
 __all__ = [
+    "BookChange",
     "BookUpdated",
     "ChannelMessage",
     "ConnectionChanged",
@@ -61,10 +63,23 @@ AUTH_ERROR_CODE = 9
 
 
 @dataclass(frozen=True, slots=True)
+class BookChange:
+    """The one level a delta changed."""
+
+    side: Side
+    price: Price
+    delta: Decimal
+    clock: int | None
+    exchange_ts: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
 class BookUpdated:
     market_ticker: str
     kind: str  # "snapshot" or "delta"
     seq: int
+    change: BookChange | None = None
+    """What changed, when ``kind`` is "delta"."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -369,13 +384,25 @@ class KalshiWebSocket:
                 return None  # already included in the snapshot
         except OrderbookInconsistent as exc:
             raise _Reconnect(f"book out of sync: {exc}") from exc
-        return BookUpdated(book.market_ticker, "delta", seq if isinstance(seq, int) else -1)
+        change = BookChange(side, price, delta, _clock(msg), _exchange_ts(msg))
+        return BookUpdated(book.market_ticker, "delta", seq if isinstance(seq, int) else -1, change)
 
 
 def _clock(msg: dict[str, Any]) -> int | None:
     """Kalshi's exchange clock on a book message (None if absent)."""
     clock = msg.get("clock")
     return clock if isinstance(clock, int) and not isinstance(clock, bool) else None
+
+
+def _exchange_ts(msg: dict[str, Any]) -> datetime | None:
+    """When Kalshi recorded a change (None if absent or unusable)."""
+    ts_ms = msg.get("ts_ms")
+    if not isinstance(ts_ms, int) or isinstance(ts_ms, bool):
+        return None
+    try:
+        return datetime.fromtimestamp(ts_ms / 1000, UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 def _levels(raw: Any) -> list[tuple[Price, Decimal]]:

@@ -1,6 +1,6 @@
 # 0009. Record every order book update
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 
 ## Context
@@ -22,7 +22,7 @@ Size matters. A 100-second sample of the 12 open `KXHIGHNY` markets on productio
 | The whole book | 1 GB or more |
 | Only the change | 80 MB or more |
 
-These are estimates from one short sample, not measurements of stored data.
+The change rate comes from that one short sample. Row sizes were then measured in TimescaleDB with synthetic rows: about 215 bytes per change (20 once compressed) and 1.5 KB per snapshot (0.7 KB). If all seven cities are as busy as New York, that is about 1 GB a day, shrinking to about 0.2 GB a day after compression.
 
 ## Decision
 
@@ -48,13 +48,17 @@ The primary key is `(market_ticker, received_ts, seq)`. `orderbook_snapshots` st
 
 **Write in batches.** Changes are buffered and written every second or every 500 rows, whichever is first, so the database never slows down book handling. The buffer is flushed on a clean stop. A crash can lose about the last second, which then appears as a gap. If the database is down the ingester exits, as it does now; it never drops changes silently.
 
-**Compress, never delete.** Chunks older than 7 days are compressed. There is no retention policy.
+**Compress, never delete.** Chunks of both order book tables older than 7 days are compressed. There is no retention policy.
+
+**Keep fewer books in Redis.** `md.books` was capped at about 200,000 whole books. A book of ordinary size takes about 3 KB there, so a busy recorder would fill about 600 MB of memory. Consumers start from the newest entry and the database now holds the history, so the ingester caps it at 20,000 (`INGESTER_BOOK_STREAM_MAXLEN`). A consumer that falls further behind than that misses books.
+
+**Follow all seven cities.** `INGESTER_SERIES` defaults to the daily-high series for every city the signals service covers.
 
 **Run in the background.** Add an `ingester` Compose service with `make docker-ingester` and `make docker-ingester-stop`.
 
-**Record production without touching the demo setup.** Optional `INGESTER_KALSHI_ENV`, `INGESTER_KALSHI_KEY_ID` and `INGESTER_KALSHI_PRIVATE_KEY_PATH` override the shared values for the ingester only. The ingester never places orders. Its production key should be read-only, which Kalshi's API supports through key scopes. An override of the environment without its own key is refused at startup.
+**Record production without touching the demo setup.** Optional `INGESTER_KALSHI_ENV`, `INGESTER_KALSHI_KEY_ID` and `INGESTER_KALSHI_PRIVATE_KEY_PATH` override the shared values for the ingester only. The ingester never places orders. Its production key should be read-only, which Kalshi's API supports through key scopes. The three values must be set together. In `demo` and `live` mode, where orders reach a real exchange, the ingester must read that same exchange.
 
-No event schema, Redis stream or plugin interface changes.
+No event schema or plugin interface changes, and no stream is added or removed.
 
 ## Alternatives considered
 
@@ -64,9 +68,10 @@ No event schema, Redis stream or plugin interface changes.
 
 ## Consequences
 
-- A book at any recorded moment is the latest snapshot before it plus the later changes, in `seq` order. A shared replay function will do this, with a property test that the result equals the live book.
+- A book at any recorded moment is the latest snapshot before it plus the later changes, in `received_ts` order. The ingester makes `received_ts` strictly increasing for this; `seq` restarts on reconnect. `common.book_history.replay_book` does it, and refuses rows that contradict each other. Tests check that it rebuilds the published books exactly.
 - `orderbook_deltas` becomes the 18th table. The README's table list, the models and the ingester runbook change with it.
 - Existing consumers need no change: the API reads the latest snapshot, and the new columns are additions.
-- Disk use grows without limit. New metrics report rows written and buffer size, and the runbook will show how to check table size.
+- Disk use grows without limit. New metrics report rows written and buffer size, and the runbook shows how to check table size.
+- Rolling the migration back deletes the recorded changes.
 - The migration only adds a table and nullable columns, so Postgres doesn't need a restart.
 - Recording happens only while the computer running it is awake and online. Continuous history needs the VPS from WP1.10.

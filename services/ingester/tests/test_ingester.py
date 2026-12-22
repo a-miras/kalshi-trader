@@ -11,16 +11,19 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from tests.fake_kalshi.catalog import CLOSED, SERIES, T1, T2, books, catalog, market
 from tests.fake_kalshi.rest import FakeKalshiRest
 from tests.fake_kalshi.server import FakeKalshiServer, wait_until
 
+from common.book_history import BookState, replay_book
 from common.bus import InMemoryPublisher
-from common.enums import MarketStatus, Mode, Side, Source
+from common.enums import MarketStatus, Mode, Side, SnapshotOrigin, Source
 from common.events import Book, Heartbeat, MarketStatusChanged, PublicTrade
 from common.money import Count
 from ingester.config import IngesterSettings
@@ -78,6 +81,7 @@ def config(**overrides: Any) -> IngesterSettings:
         "verify_interval": 0.05,
         "verify_retry_delay": 0.05,
         "heartbeat_interval": 0.05,
+        "flush_interval": 0.02,
         "metrics_port": 0,
         **overrides,
     }
@@ -166,7 +170,9 @@ def test_books_match_the_exchange_and_are_published() -> None:
             envelope = h.bus.of_type("book.updated")[-1]
             assert envelope.source is Source.INGESTER and envelope.mode is Mode.PAPER
             # Initial exchange snapshots were stored.
-            assert {b.market_ticker for b in h.store.books} == {T1, T2}
+            await wait_until(lambda: len(h.store.snapshots) >= 2)
+            assert {s.book.market_ticker for s in h.store.snapshots} == {T1, T2}
+            assert {s.origin for s in h.store.snapshots} == {SnapshotOrigin.EXCHANGE}
 
     run(scenario)
 
@@ -259,10 +265,117 @@ def test_recovers_from_sequence_gaps() -> None:
 def test_snapshots_are_stored_on_a_timer() -> None:
     async def scenario() -> None:
         async with running(snapshot_interval=0.05) as h:
-            before = len(h.store.books)
-            await wait_until(lambda: len(h.store.books) >= before + 4)
+            before = len(h.store.snapshots)
+            await wait_until(lambda: len(h.store.snapshots) >= before + 4)
+            assert h.store.snapshots[-1].origin is SnapshotOrigin.TIMER
 
     run(scenario)
+
+
+# --------------------------------------------------------------------- recording
+
+
+def _replay(h: Harness, ticker: str) -> list[BookState]:
+    return list(
+        replay_book(
+            [s for s in h.store.snapshots if s.book.market_ticker == ticker],
+            [d for d in h.store.deltas if d.market_ticker == ticker],
+        )
+    )
+
+
+def _ladders(book: Book) -> tuple[Any, Any]:
+    return book.yes_bids, book.no_bids
+
+
+def test_every_change_is_recorded_with_its_details() -> None:
+    async def scenario() -> None:
+        async with running() as h:
+            await h.server.push_event(T1, [("yes", "0.4200", "-10.00"), ("yes", "0.4100", "10.00")])
+            await h.server.push_delta(T2, "no", "0.8600", "0.25")
+            await wait_until(lambda: len(h.store.deltas) == 3)
+            first, second, third = h.store.deltas
+            assert (first.side, str(first.price), first.delta) == (
+                Side.YES,
+                "0.4200",
+                Decimal("-10.00"),
+            )
+            assert first.clock == second.clock and third.clock != first.clock
+            assert first.received_ts < second.received_ts < third.received_ts
+            assert first.exchange_ts is not None and first.seq < second.seq < third.seq
+            assert (third.market_ticker, third.delta) == (T2, Decimal("0.25"))
+
+    run(scenario)
+
+
+def test_replayed_books_equal_the_live_ones_through_gaps_and_disconnects() -> None:
+    """ADR 0009's promise: what was stored rebuilds exactly what was published."""
+
+    async def scenario() -> None:
+        async with running(snapshot_interval=0.03) as h:
+            for i in range(12):
+                await h.server.push_delta(T1, "yes", f"0.3{i % 4}00", "2.50")
+                await h.server.push_delta(T2, "no", "0.8600", "1.00" if i % 2 else "0.25")
+                if i == 4:
+                    await h.server.push_delta(T1, "no", "0.5000", "1.00", skip_seq=True)
+                    await wait_until(lambda: h.server.snapshot_requests() >= 1)
+                if i == 8:
+                    subscribes = h.server.subscribe_count()
+                    await h.server.drop_all()
+                    await h.server.push_delta(T1, "yes", "0.3000", "9.00")  # we miss this one
+                    await wait_until(lambda s=subscribes: h.server.subscribe_count() > s)
+                await wait_until(h.all_match)
+                await asyncio.sleep(0.01)
+        # Stopped: everything still in the buffer has been written.
+        for ticker in (T1, T2):
+            states = _replay(h, ticker)
+            replayed = {s.book.received_ts: _ladders(s.book) for s in states}
+            published: list[Book] = [e.payload for e in h.bus.of_type("book.updated")]
+            live = {b.received_ts: _ladders(b) for b in published if b.market_ticker == ticker}
+            assert live.items() <= replayed.items()
+            exchange = [
+                s
+                for s in h.store.snapshots
+                if s.origin is SnapshotOrigin.EXCHANGE and s.book.market_ticker == ticker
+            ]
+            # Each fresh exchange snapshot marks a gap; so does the end of the recording.
+            unknown = [s for s in states if s.known_until == s.book.received_ts]
+            assert len(exchange) >= 3 and len(unknown) == len(exchange)
+
+    run(scenario)
+
+
+def test_received_times_never_tie_or_go_backwards() -> None:
+    now = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
+    times = iter([now, now, now - timedelta(seconds=5), now + timedelta(seconds=1)])
+
+    async def scenario() -> None:
+        async with running() as h:
+            h.ingester._clock = lambda: next(times)
+            h.ingester._last_received = None
+            seen = [h.ingester._received_now() for _ in range(4)]
+            h.ingester._clock = lambda: datetime.now(UTC)
+        micro = timedelta(microseconds=1)
+        assert seen == [now, now + micro, now + 2 * micro, now + timedelta(seconds=1)]
+
+    run(scenario)
+
+
+def test_a_database_error_stops_the_service() -> None:
+    """Recording must never fail quietly: the process exits and is restarted."""
+
+    class Broken(InMemoryStore):
+        async def save_history(self, *_: Any) -> None:
+            raise ConnectionError("database is down")
+
+    async def scenario() -> None:
+        async with running() as h:
+            h.ingester._recorder._store = Broken()
+            await h.server.push_delta(T1, "yes", "0.3000", "1.00")
+            await asyncio.sleep(0.2)
+
+    with pytest.raises(ConnectionError, match="database is down"):
+        run(scenario)
 
 
 # --------------------------------------------------------------------- trades

@@ -30,6 +30,10 @@ class Metrics:
             "ingester_status_changes", "Market status changes", registry=r
         )
         self.snapshots = Counter("ingester_snapshots", "Book snapshots stored", registry=r)
+        self.deltas = Counter("ingester_deltas", "Book changes stored", registry=r)
+        self.unsaved_rows = Gauge(
+            "ingester_unsaved_rows", "Book rows waiting to be stored", registry=r
+        )
         self.book_checks = Counter(
             "ingester_book_checks",
             "Local book compared with a REST snapshot",

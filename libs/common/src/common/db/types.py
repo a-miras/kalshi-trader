@@ -3,6 +3,7 @@
 * ``MoneyType``: ``NUMERIC(14, 4)`` ⇄ :class:`common.money.Money`
 * ``PriceType`` / ``ProbabilityType``: ``NUMERIC(5, 4)`` ⇄ ``Price`` / ``Probability``
 * ``CountType``: ``NUMERIC(12, 2)`` ⇄ :class:`common.money.Count` (ADR 0004)
+* ``CountChangeType``: signed ``NUMERIC(12, 2)`` ⇄ ``Decimal`` (ADR 0009)
 * ``UtcDateTime``: ``timestamptz``; rejects naive datetimes, returns UTC
 * ``str_enum``: a WP0.2 ``StrEnum`` stored as text with a CHECK constraint
 
@@ -25,6 +26,7 @@ from common.money import Count, Money, Price, Probability
 __all__ = [
     "COUNT_PRECISION",
     "MONEY_PRECISION",
+    "CountChangeType",
     "CountType",
     "MoneyType",
     "PriceType",
@@ -103,6 +105,25 @@ class CountType(TypeDecorator[Count]):
 
     def process_result_value(self, value: Any, dialect: Dialect) -> Count | None:
         return None if value is None else Count(value)
+
+
+class CountChangeType(TypeDecorator[Decimal]):
+    """``NUMERIC(12, 2)`` holding a signed change in contracts. Never rounds."""
+
+    impl = Numeric(COUNT_PRECISION, 2, asdecimal=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: Decimal | None, dialect: Dialect) -> Decimal | None:
+        if value is None:
+            return None
+        if not isinstance(value, Decimal):
+            raise TypeError(f"expected Decimal, got {type(value).__name__}")
+        if not value.is_finite() or value != round(value, 2):
+            raise ValueError(f"contract change {value} has more than 2 decimal places")
+        return value
+
+    def process_result_value(self, value: Any, dialect: Dialect) -> Decimal | None:
+        return None if value is None else Decimal(value)
 
 
 class UtcDateTime(TypeDecorator[datetime]):

@@ -2,14 +2,14 @@
 
 The ingester (`services/ingester`, WP1.1) keeps an exact live copy of Kalshi's order books for the series in `INGESTER_SERIES`. It never places orders.
 
-It reads market data from `KALSHI_ENV`, which is demo by default. The WebSocket needs a signed connection, so a demo API key is enough; see [kalshi-demo-key.md](kalshi-demo-key.md).
+It reads market data from `KALSHI_ENV`, which is demo by default, unless it has [its own production key](#record-real-prices). The WebSocket needs a signed connection, so a demo API key is enough; see [kalshi-demo-key.md](kalshi-demo-key.md).
 
 ## What it does
 
 | Data | Published to | Stored in |
 | --- | --- | --- |
 | Series, events, markets (REST, on start and every 10 minutes) | n/a | `series`, `events`, `markets` |
-| Order books (WebSocket snapshot + deltas) | `md.books` (`book.updated`) on every change | `orderbook_snapshots` on every exchange snapshot and every `INGESTER_SNAPSHOT_INTERVAL` seconds |
+| Order books (WebSocket snapshot + deltas) | `md.books` (`book.updated`) on every change | `orderbook_deltas` on every change; `orderbook_snapshots` on every exchange snapshot and every `INGESTER_SNAPSHOT_INTERVAL` seconds |
 | Public trades (WebSocket `trade`) | `md.trades` (`trade.public`) | `trades_public` |
 | Market lifecycle (WebSocket `market_lifecycle_v2`) | `md.status` (`market.status`) | `markets.status`, `markets.result` |
 | Health | `sys.heartbeats` every 10 s | n/a |
@@ -22,6 +22,8 @@ Contract counts are exact decimals, because Kalshi allows fractional contracts (
 make up && make migrate     # Postgres and Redis
 make seed                   # sync the catalog once (also done on start)
 make ingester               # run in the foreground; Ctrl+C stops it
+make docker-ingester        # or: run in the background, restarting itself
+make docker-ingester-stop
 ```
 
 Metrics are served at `http://localhost:9101/metrics`. The most useful ones:
@@ -29,7 +31,43 @@ Metrics are served at `http://localhost:9101/metrics`. The most useful ones:
 - `ingester_connected`: 1 while the WebSocket is up.
 - `ingester_synced_books` vs `ingester_markets`: every book should be synced.
 - `ingester_book_checks_total{result="mismatch"}`: should stay 0.
+- `ingester_deltas_total`: book changes stored. It should keep rising while markets are open.
+- `ingester_unsaved_rows`: rows waiting to be written. It should stay near 0; at 100,000 the ingester stops rather than lose rows silently.
 - `ingester_resyncs_total`, `ingester_disconnects_total`, `ingester_trade_gaps_total`: recoveries.
+
+### Record real prices
+
+Demo books aren't real prices, so a useful history has to come from production. The ingester can read production while everything else stays on demo:
+
+1. Create a **production** API key on kalshi.com, separate from any key used for trading. Kalshi's API supports keys with only the `read` scope; choose read-only if the page offers it. The ingester never places orders either way.
+2. Save the private key as `secrets/kalshi-prod-read.pem`. `secrets/` is gitignored.
+3. In `.env`:
+
+   ```
+   INGESTER_SERIES=KXHIGHNY,KXHIGHCHI,KXHIGHMIA,KXHIGHAUS,KXHIGHLAX,KXHIGHDEN,KXHIGHPHIL
+   INGESTER_KALSHI_ENV=prod
+   INGESTER_KALSHI_KEY_ID=<the key id>
+   INGESTER_KALSHI_PRIVATE_KEY_PATH=./secrets/kalshi-prod-read.pem
+   ```
+
+4. `make docker-migrate`, then `make docker-ingester`.
+
+The three `INGESTER_KALSHI_*` values go together: setting only some of them is refused. So is reading one exchange while placing real orders on another (`MODE=demo` or `live`). Every stored book row and trade says which exchange it came from (`kalshi_env`).
+
+Recording stops while the computer is asleep or offline. That time can't be filled in later.
+
+### Recorded history
+
+`orderbook_snapshots` holds whole books and `orderbook_deltas` every change between them. `common.book_history.replay_book` turns one market's rows, ordered by `received_ts`, back into the books that were live at the time (ADR 0009). Filter both tables to one `kalshi_env`, and skip snapshots whose `origin` is null: they predate the recording.
+
+A snapshot with `origin = 'exchange'` follows a start, reconnect or resync, so changes just before it may be missing. The replay marks that time as unknown; don't trade in it.
+
+Rows are written about once a second. Both tables are compressed after 7 days, and nothing is deleted. To see how much space they use:
+
+```sql
+SELECT hypertable_name, pg_size_pretty(hypertable_size(hypertable_name::regclass))
+FROM timescaledb_information.hypertables;
+```
 
 ### Running inside Docker
 
@@ -40,6 +78,7 @@ make up
 make docker-migrate                    # = make migrate
 make docker-seed                       # = make seed
 make docker-book-check MINUTES=60      # = make book-check
+make docker-ingester                   # = make ingester, in the background
 ```
 
 The container reads `.env` but uses the compose hostnames for Postgres and Redis. The image never contains `.env` or keys: `secrets/` is mounted read-only at `/app/secrets`, so `KALSHI_PRIVATE_KEY_PATH` must be a relative path such as `./secrets/kalshi-demo.pem`.
@@ -66,7 +105,7 @@ It exits 1 if any difference persisted, or if nothing could be checked. "Skipped
 - **Several deltas with one clock:** one exchange event, such as an amended quote or a trade, can change several levels, and all its deltas carry the same `clock`. Only the snapshot's clock decides what to skip; live deltas are applied in `seq` order. Before this fix the second delta of each such event was skipped, and the second demo book check found books one contract short of REST (85.84% match rate) plus many `count would be -1` resyncs.
 - **Missed trades:** after a disconnect, or a gap in the trade channel, trades since the last one seen are fetched from `GET /markets/trades`. Storage drops duplicates by trade id, so each trade is published once.
 - **New markets:** a re-sync every 10 minutes, or right after Kalshi announces a market in a followed series, reopens the WebSocket with the new list.
-- **Database or Redis down:** the ingester exits with the error. The process supervisor (WP1.10) restarts it, and it re-syncs from scratch on start.
+- **Database or Redis down:** the ingester exits with the error. Docker restarts it when it runs in the background, and it re-syncs from scratch on start. Book changes from about the last second may be lost; the fresh exchange snapshots mark that gap.
 
 ## When something looks wrong
 
