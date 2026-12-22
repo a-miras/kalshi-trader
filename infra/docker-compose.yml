@@ -115,6 +115,21 @@ services:
       # Inside the container the metrics port is fixed; the host port above is configurable.
       STRATEGY_METRICS_PORT: "9104"
 
+  execution:
+    # WP1.6: turns approved intents into orders (simulated, or on the demo exchange).
+    # Runs in the background and restarts itself: `make docker-execution`.
+    <<: *python-app
+    profiles: ["execution"]
+    command: ["python", "-m", "execution", "run"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${EXECUTION_METRICS_PORT:-9105}:9105"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kalshi}:${POSTGRES_PASSWORD:-kalshi-local-dev}@postgres:5432/${POSTGRES_DB:-kalshi}
+      REDIS_URL: redis://redis:6379/0
+      # Inside the container the metrics port is fixed; the host port above is configurable.
+      EXECUTION_METRICS_PORT: "9105"
+
   api:
     # API backend for the dashboard (WP1.8). Only started on demand: `make docker-api`.
     # Needs API_PASSWORD and API_SESSION_SECRET in .env (see the API runbook).

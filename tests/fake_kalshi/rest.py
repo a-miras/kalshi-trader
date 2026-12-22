@@ -39,6 +39,15 @@ class FakeKalshiRest:
     overrides: dict[tuple[str, str], Callable[[httpx.Request], httpx.Response]] = field(
         default_factory=dict
     )
+    fills: list[dict[str, Any]] = field(default_factory=list)
+    groups: dict[str, dict[str, Any]] = field(default_factory=dict)
+    faults: list[str] = field(default_factory=list)
+    """What goes wrong with the next order creations, one entry each: ``lost_answer``
+    (it arrived, the answer didn't), ``lost_request``, ``error_after`` (a 503, but it
+    was created), ``conflict`` (409 order_in_progress, but it was created), or ``ok``."""
+    offers: dict[str, tuple[str, str]] = field(default_factory=dict)
+    """Per ticker ``(YES price, count)`` that an immediate-or-cancel order fills at."""
+    clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     lag_reads: int = 0  # number of GET /portfolio/orders/{id} answers that 404 first
     series: dict[str, dict[str, Any]] = field(default_factory=dict)
     """``GET /series/{ticker}`` answers, keyed by series ticker."""
@@ -147,21 +156,23 @@ class FakeKalshiRest:
                                  "exchange_index": shard}},
             )  # fmt: skip
         if path == "/portfolio/events/orders" and request.method == "POST":
-            body = json.loads(request.content)
-            order_id = f"ord-{len(self.orders) + 1}"
-            self.orders[order_id] = {**body, "status": "resting", "lag": self.lag_reads}
-            return httpx.Response(
-                201,
-                json={"order_id": order_id, "client_order_id": body["client_order_id"],
-                      "fill_count": "0.00", "remaining_count": body["count"], "ts_ms": 1},
-            )  # fmt: skip
+            return self._create(json.loads(request.content), request)
         if path.startswith("/portfolio/events/orders/") and request.method == "DELETE":
             order_id = path.rsplit("/", 1)[1]
-            to_cancel = self.orders[order_id]
+            to_cancel = self.orders.get(order_id)
+            if to_cancel is None or to_cancel["status"] != "resting":
+                return httpx.Response(404, json={"error": {"code": "not_found", "message": "nf"}})
             to_cancel["status"] = "canceled"
+            left = Decimal(to_cancel["count"]) - self.filled(order_id)
             return httpx.Response(
-                200, json={"order_id": order_id, "reduced_by": to_cancel["count"], "ts_ms": 2}
+                200, json={"order_id": order_id, "reduced_by": f"{left:.2f}", "ts_ms": 2}
             )
+        if path == "/portfolio/orders" and request.method == "GET":
+            return self._list_orders(request)
+        if path == "/portfolio/fills":
+            wanted = request.url.params["order_id"]
+            found = [f for f in self.fills if f["order_id"] == wanted]
+            return httpx.Response(200, json={"fills": found, "cursor": ""})
         if path.startswith("/portfolio/orders/") and request.method == "GET":
             order_id = path.rsplit("/", 1)[1]
             order = self.orders.get(order_id)
@@ -169,29 +180,140 @@ class FakeKalshiRest:
                 if order is not None:
                     order["lag"] -= 1
                 return httpx.Response(404, json={"error": {"code": "not_found", "message": "nf"}})
-            remaining = "0.00" if order["status"] == "canceled" else order["count"]
-            return httpx.Response(
-                200,
-                json={"order": {
-                    "order_id": order_id, "client_order_id": order["client_order_id"],
-                    "user_id": "u", "ticker": order["ticker"], "status": order["status"],
-                    "outcome_side": "yes" if order["side"] == "bid" else "no",
-                    "book_side": order["side"], "type": "limit",
-                    "yes_price_dollars": order["price"],
-                    "no_price_dollars": "0.9900",
-                    "fill_count_fp": "0.00", "remaining_count_fp": remaining,
-                    "initial_count_fp": order["count"],
-                    "taker_fees_dollars": "0.0000", "maker_fees_dollars": "0.0000",
-                    "taker_fill_cost_dollars": "0.0000", "maker_fill_cost_dollars": "0.0000",
-                }},
-            )  # fmt: skip
+            return httpx.Response(200, json={"order": self._order_json(order_id)})
         if path == "/portfolio/order_groups/create":
-            return httpx.Response(201, json={"order_group_id": "og-1", "subaccount": 0})
+            body = json.loads(request.content)
+            group_id = f"og-{len(self.groups) + 1}"
+            self.groups[group_id] = {
+                "id": group_id,
+                "is_auto_cancel_enabled": True,
+                "contracts_limit_fp": body["contracts_limit_fp"],
+                "exchange_index": body.get("exchange_index", 0),
+                "triggered": False,
+            }
+            return httpx.Response(201, json={"order_group_id": group_id, "subaccount": 0})
+        if path == "/portfolio/order_groups":
+            return httpx.Response(200, json={"order_groups": list(self.groups.values())})
+        if path.startswith("/portfolio/order_groups/") and path.endswith("/reset"):
+            self.groups[path.split("/")[3]]["triggered"] = False
+            return httpx.Response(200, json={})
         if path == "/portfolio/orders" and request.method == "POST":
             return httpx.Response(
                 410, json={"error": {"code": "deprecated_v1_order_endpoint", "message": "gone"}}
             )
         return httpx.Response(404, json={"error": {"code": "not_found", "message": path}})
+
+    # ----------------------------------------------------------------- orders
+
+    def filled(self, order_id: str) -> Decimal:
+        return sum(
+            (Decimal(f["count_fp"]) for f in self.fills if f["order_id"] == order_id), Decimal(0)
+        )
+
+    def fill(self, order_id: str, count: str, yes_price: str, *, taker: bool = False) -> None:
+        """Someone trades with one of our orders."""
+        order = self.orders[order_id]
+        self.fills.append(
+            {
+                "fill_id": f"fill-{len(self.fills) + 1}",
+                "order_id": order_id,
+                "ticker": order["ticker"],
+                "outcome_side": "yes" if order["side"] == "bid" else "no",
+                "book_side": order["side"],
+                "count_fp": count,
+                "yes_price_dollars": yes_price,
+                "is_taker": taker,
+                "fee_cost": "0.0200" if taker else "0.0000",
+                "created_time": self.clock().isoformat(),
+            }
+        )
+        if self.filled(order_id) == Decimal(order["count"]):
+            order["status"] = "executed"
+
+    def _create(self, body: dict[str, Any], request: httpx.Request) -> httpx.Response:
+        def error(status: int, code: str) -> httpx.Response:
+            return httpx.Response(status, json={"error": {"code": code, "message": code}})
+
+        fault = self.faults.pop(0) if self.faults else "ok"
+        if fault == "lost_request":
+            raise httpx.ConnectTimeout("never arrived", request=request)
+        for other in self.orders.values():
+            same = other["client_order_id"] == body["client_order_id"]
+            # Like Kalshi: an id is only sure to be refused while its order is open.
+            if same and other["status"] == "resting":
+                return error(409, "order_already_exists")
+        group = self.groups.get(body.get("order_group_id", ""))
+        if "order_group_id" in body and group is None:
+            return error(404, "order_group_not_found")
+        if group is not None and group["triggered"]:
+            return error(400, "exceeded_order_group_contracts_limit")
+        order_id = f"ord-{len(self.orders) + 1}"
+        self.orders[order_id] = {
+            **body,
+            "status": "resting",
+            "lag": self.lag_reads,
+            "created": self.clock(),
+        }
+        if body["time_in_force"] == "immediate_or_cancel":
+            price, size = self.offers.get(body["ticker"], ("0.0000", "0.00"))
+            count = min(Decimal(size), Decimal(body["count"]))
+            if count > 0:
+                self.fill(order_id, f"{count:.2f}", price, taker=True)
+            if self.orders[order_id]["status"] == "resting":
+                self.orders[order_id]["status"] = "canceled"
+        if fault == "lost_answer":
+            raise httpx.ReadTimeout("the answer was lost", request=request)
+        if fault == "error_after":
+            return error(503, "service_unavailable")
+        if fault == "conflict":
+            return error(409, "order_in_progress")
+        filled = self.filled(order_id)
+        taking = body["time_in_force"] == "immediate_or_cancel"
+        remaining = Decimal(0) if taking else Decimal(body["count"]) - filled
+        return httpx.Response(
+            201,
+            json={"order_id": order_id, "client_order_id": body["client_order_id"],
+                  "fill_count": f"{filled:.2f}", "remaining_count": f"{remaining:.2f}",
+                  "ts_ms": 1},
+        )  # fmt: skip
+
+    def _order_json(self, order_id: str) -> dict[str, Any]:
+        order = self.orders[order_id]
+        filled = self.filled(order_id)
+        resting = order["status"] == "resting"
+        return {
+            "order_id": order_id, "client_order_id": order["client_order_id"],
+            "user_id": "u", "ticker": order["ticker"], "status": order["status"],
+            "outcome_side": "yes" if order["side"] == "bid" else "no",
+            "book_side": order["side"], "type": "limit",
+            "yes_price_dollars": order["price"], "no_price_dollars": "0.9900",
+            "fill_count_fp": f"{filled:.2f}",
+            "remaining_count_fp": f"{Decimal(order['count']) - filled if resting else 0:.2f}",
+            "initial_count_fp": order["count"],
+            "taker_fees_dollars": "0.0000", "maker_fees_dollars": "0.0000",
+            "taker_fill_cost_dollars": "0.0000", "maker_fill_cost_dollars": "0.0000",
+        }  # fmt: skip
+
+    def _list_orders(self, request: httpx.Request) -> httpx.Response:
+        """Two per page, so clients have to follow the cursor."""
+        params = request.url.params
+        found = []
+        for order_id, order in self.orders.items():
+            if order["lag"] > 0:
+                order["lag"] -= 1
+                continue
+            if params.get("ticker", order["ticker"]) != order["ticker"]:
+                continue
+            if params.get("status", order["status"]) != order["status"]:
+                continue
+            if order["created"].timestamp() <= int(params.get("min_ts", 0)):
+                continue
+            found.append(self._order_json(order_id))
+        start = int(params.get("cursor") or 0)
+        more = start + 2 < len(found)
+        return httpx.Response(
+            200, json={"orders": found[start : start + 2], "cursor": str(start + 2) if more else ""}
+        )
 
     # ----------------------------------------------------------------- market data routes
 

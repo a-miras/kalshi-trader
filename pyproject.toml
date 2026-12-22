@@ -9,6 +9,7 @@ dependencies = [
     "alembic>=1.20.1",
     "api",
     "common",
+    "execution",
     "ingester",
     "kalshi-client",
     "risk",
@@ -22,11 +23,12 @@ package = false
 
 [tool.uv.workspace]
 # Add each library and service here as its work package creates it.
-members = ["libs/common", "libs/kalshi_client", "services/api", "services/ingester", "services/risk", "services/signals", "services/strategy"]
+members = ["libs/common", "libs/kalshi_client", "services/api", "services/execution", "services/ingester", "services/risk", "services/signals", "services/strategy"]
 
 [tool.uv.sources]
 api = { workspace = true }
 common = { workspace = true }
+execution = { workspace = true }
 ingester = { workspace = true }
 kalshi-client = { workspace = true }
 risk = { workspace = true }
@@ -80,6 +82,8 @@ files = [
     "libs/kalshi_client/tests",
     "services/api/src",
     "services/api/tests",
+    "services/execution/src",
+    "services/execution/tests",
     "services/ingester/src",
     "services/ingester/tests",
     "services/risk/src",

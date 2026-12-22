@@ -10,12 +10,12 @@ from common.config import RiskLimits
 from common.db.models import PnlDailyRow
 from common.enums import Action
 from common.events import IntentApproved
+from common.fees import Fees
 from common.money import Money, Price
 from risk.config import load_risk_settings
 from risk.fees import FeeRates
 from risk.service import RiskEngine
 from risk.store import RiskStore
-from strategy.fees import Fees
 from strategy.runner import StrategyRunner
 from tests.strategy.conftest import World
 

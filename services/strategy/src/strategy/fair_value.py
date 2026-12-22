@@ -34,8 +34,8 @@ from uuid import UUID, uuid4
 from common.config import RiskLimits
 from common.enums import Action, DecisionOutcome, Side
 from common.events import Book, Decision, Intent, Position, Prediction, PriceLevel
+from common.fees import Fees
 from common.money import Count, Money, Price
-from strategy.fees import Fees
 
 __all__ = ["FairValueParams", "FairValueStrategy"]
 

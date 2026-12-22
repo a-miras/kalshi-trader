@@ -275,3 +275,42 @@ def test_trade_model_and_min_ts_in_seconds(fake_rest: FakeKalshiRest) -> None:
         assert request.url.params["min_ts"] == "1796122800"  # whole seconds, not ms
 
     asyncio.run(scenario())
+
+
+def test_orders_and_fills_are_listed_across_pages(fake_rest: FakeKalshiRest) -> None:
+    async def scenario() -> None:
+        async with fake_rest.client() as client:
+            for n in range(5):
+                await client.create_order(
+                    build_order_request(
+                        ticker="KXTEST-1",
+                        side=Side.YES,
+                        action=Action.BUY,
+                        price=Price("0.30"),
+                        count=2,
+                        client_order_id=uuid.UUID(int=n),
+                    )
+                )
+            assert len([o async for o in client.iter_orders(ticker="KXTEST-1")]) == 5
+            assert [o async for o in client.iter_orders(ticker="OTHER")] == []
+            fake_rest.fill("ord-2", "1.50", "0.3000")
+            [fill] = [f async for f in client.iter_fills("ord-2")]
+            assert (fill.count_fp, fill.yes_price_dollars) == (Decimal("1.50"), Price("0.30"))
+            assert fill.is_taker is False
+
+    asyncio.run(scenario())
+
+
+def test_order_groups(fake_rest: FakeKalshiRest) -> None:
+    async def scenario() -> None:
+        async with fake_rest.client() as client:
+            created = await client.create_order_group(100, exchange_index=1)
+            [group] = await client.get_order_groups()
+            assert (group.id, group.exchange_index) == (created.order_group_id, 1)
+            assert group.contracts_limit_fp == Decimal(100)
+            fake_rest.groups[group.id]["triggered"] = True
+            await client.reset_order_group(group.id, 1)
+            assert fake_rest.groups[group.id]["triggered"] is False
+
+    asyncio.run(scenario())
+    assert fake_rest.requests[-1].method == "PUT"

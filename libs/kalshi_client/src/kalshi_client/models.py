@@ -38,12 +38,17 @@ __all__ = [
     "Event",
     "EventsPage",
     "ExchangeStatus",
+    "Fill",
+    "FillsPage",
     "KalshiOrderStatus",
     "Market",
     "MarketsPage",
     "Order",
+    "OrderGroup",
     "OrderGroupCreated",
+    "OrderGroupsPage",
     "OrderbookLevel",
+    "OrdersPage",
     "RestOrderbook",
     "SelfTradePrevention",
     "Series",
@@ -336,11 +341,13 @@ def build_order_request(
     post_only: bool = False,
     order_group_id: str | None = None,
     exchange_index: int | None = None,
+    reduce_only: bool = False,
 ) -> CreateOrderRequest:
     """Translate (side, action, price of that side) into a V2 YES-leg order.
 
     ``price`` is the price of the contract side being traded: buying NO at
-    $0.30 is sent as an ask on YES at $0.70.
+    $0.30 is sent as an ask on YES at $0.70. Kalshi accepts ``reduce_only`` only
+    with ``immediate_or_cancel``.
     """
     if price in (Price(0), Price(1)):
         raise ValueError("limit price must be strictly between 0 and 1")
@@ -356,6 +363,7 @@ def build_order_request(
         post_only=post_only,
         order_group_id=order_group_id,
         exchange_index=exchange_index,
+        reduce_only=reduce_only,
     )
 
 
@@ -393,5 +401,42 @@ class Order(_KalshiModel):
     created_time: datetime | None = None
 
 
+class OrdersPage(_KalshiModel):
+    orders: tuple[Order, ...] = ()
+    cursor: str | None = None
+
+
+class Fill(_KalshiModel):
+    """``GET /portfolio/fills`` item: one execution of one of our orders."""
+
+    fill_id: str
+    order_id: str
+    ticker: str
+    outcome_side: Side
+    book_side: BookSide
+    count_fp: ContractCount
+    yes_price_dollars: Price
+    is_taker: bool
+    fee_cost: Dollars
+    created_time: AwareDatetime | None = None
+
+
+class FillsPage(_KalshiModel):
+    fills: tuple[Fill, ...] = ()
+    cursor: str | None = None
+
+
 class OrderGroupCreated(_KalshiModel):
     order_group_id: str
+
+
+class OrderGroup(_KalshiModel):
+    """``GET /portfolio/order_groups`` item. It only takes orders on its own shard."""
+
+    id: str
+    contracts_limit_fp: ContractCount | None = None
+    exchange_index: int = 0
+
+
+class OrderGroupsPage(_KalshiModel):
+    order_groups: tuple[OrderGroup, ...] = ()
