@@ -1,8 +1,8 @@
 """Command line: ``python -m signals {run,once,report}``.
 
-* ``run``: the service. Fetches every provider now, then on its schedule.
+* ``run``: the service. Fetches from every provider now, then on its schedule.
 * ``once``: run every provider once, print what was stored, exit 1 if any
-  station failed. A quick check that NWS answers and the database is ready.
+  station failed. A quick check that the sources answer and the database is ready.
 * ``report --hours 48``: WP1.2's acceptance check. Prints one line per station
   and product and exits 1 unless every series has data without long gaps.
 
@@ -22,9 +22,11 @@ from datetime import UTC, datetime, timedelta
 
 from common.bus import DEFAULT_MAXLEN, RedisPublisher
 from common.config import Settings, load_settings
-from common.enums import Stream
+from common.enums import KalshiEnv, Stream
 from common.logs import configure_logging, get_logger
+from kalshi_client.rest import KalshiRestClient
 from signals.config import SignalsSettings, load_signals_settings
+from signals.nbm import FinalHighProvider, NbmForecastProvider
 from signals.nws import NwsClient, StationDirectory
 from signals.providers import (
     PROVIDER,
@@ -34,8 +36,9 @@ from signals.providers import (
     ObservationProvider,
 )
 from signals.report import coverage_report
-from signals.service import RunResult, SignalsService
+from signals.service import RunResult, ScheduledProvider, SignalsService
 from signals.store import PostgresSignalStore
+from weather.nbm import NbmArchive
 
 log = get_logger("signals")
 
@@ -54,8 +57,7 @@ def _database_url(settings: Settings) -> str:
     return settings.database_url.get_secret_value()
 
 
-def build_providers(client: NwsClient, config: SignalsSettings) -> list[NwsProvider]:
-    """The NWS providers for the configured stations and schedules."""
+def nws_providers(client: NwsClient, config: SignalsSettings) -> list[NwsProvider]:
     directory = StationDirectory(client, refresh=config.station_refresh)
     stations = config.stations
     return [
@@ -67,6 +69,17 @@ def build_providers(client: NwsClient, config: SignalsSettings) -> list[NwsProvi
             config.observation_schedule,
             lookback=config.observation_lookback,
         ),
+    ]
+
+
+def build_providers(
+    client: NwsClient, archive: NbmArchive, kalshi: KalshiRestClient, config: SignalsSettings
+) -> list[ScheduledProvider]:
+    """Every provider, for the configured stations and schedules."""
+    return [
+        *nws_providers(client, config),
+        NbmForecastProvider(archive, config.stations, config.nbm_schedule),
+        FinalHighProvider(kalshi, config.stations, config.final_high_schedule),
     ]
 
 
@@ -93,9 +106,22 @@ async def _service(
     maxlen = {**DEFAULT_MAXLEN, Stream.SIG_RAW: config.stream_maxlen}
     publisher = RedisPublisher.from_url(str(settings.redis_url), maxlen=maxlen)
     try:
-        async with _client(settings, config) as client:
+        # Final highs come from the real exchange, whatever MODE is. They are public, so
+        # this client has no key and can't trade.
+        public = settings.model_copy(
+            update={
+                "kalshi_env": KalshiEnv.PROD,
+                "kalshi_key_id": None,
+                "kalshi_private_key_path": None,
+            }
+        )
+        async with (
+            _client(settings, config) as client,
+            NbmArchive(timeout=config.request_timeout) as archive,
+            KalshiRestClient.from_settings(public) as kalshi,
+        ):
             service = SignalsService(
-                providers=build_providers(client, config),
+                providers=build_providers(client, archive, kalshi, config),
                 store=store,
                 publisher=publisher,
                 mode=settings.mode,

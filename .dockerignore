@@ -19,5 +19,6 @@ keys/
 .claude/
 node_modules/
 dashboard/
+data/
 gateway-rs/
 *.log

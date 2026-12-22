@@ -127,7 +127,8 @@ Why these: Python has the best data and modelling libraries; TypeScript gives a 
 ├── gateway-rs/          # Phase 5: Rust execution gateway
 ├── libs/
 │   ├── common/          # Config, logging, money types, event schemas, DB models
-│   └── kalshi_client/   # Signer, REST client, WebSocket manager
+│   ├── kalshi_client/   # Signer, REST client, WebSocket manager
+│   └── weather/         # Cities, NBM forecasts, final daily highs
 ├── dashboard/           # Next.js app
 ├── backtest/            # Replay engine and regression windows
 ├── migrations/          # Alembic
@@ -240,7 +241,7 @@ The same strategy, risk, and portfolio code runs in every mode; only the market-
 - **Edge** = model probability − price − fee. Trade only when edge exceeds a margin.
 - **Kelly fraction** for buying YES at price P with probability p: f* = (p − P) / (1 − P). Use a fraction of it.
 - **Calibration:** "70%" predictions should happen about 70% of the time. Tracked with Brier score and reliability charts.
-- **Weather settlement:** daily high/low markets settle on the NWS Daily Climate Report for the named station, using local standard time. Model the exact settled quantity.
+- **Weather settlement:** daily high markets settle on The Weather Company's final number for the named station and day, in local standard time (ADR 0011). Kalshi switched from the NWS Daily Climate Report in 2026. Model the exact settled quantity.
 
 The full explanation of every component, with a beginner's glossary, is in [`docs/design.md`](docs/design.md).
 
@@ -363,7 +364,7 @@ Seven phases. Each ends in a gate that must pass before the next phase starts.
 | --- | --- | --- | --- |
 | 1.1 | Ingester: sync series/events/markets; stream books, trades, lifecycle; persist snapshots | 0.3, 0.4 | Local books match REST snapshots over 1 hour; survives forced disconnects and gaps |
 | 1.2 | Signal framework and NWS provider (gridpoint forecasts, hourly forecasts, station observations); raw storage with fetch and valid times | 0.3 | 48 hours of stored raw data for configured stations |
-| 1.3 | Weather model v1: per-station error distribution by lead time and season from history; bracket probabilities from one distribution | 1.2 | Probabilities per event sum to 1; backtested Brier score reported |
+| 1.3 | Weather model v1 on NBM station forecasts (ADR 0011): per-station error distribution by lead time and season from history; bracket probabilities from one distribution | 1.2 | Probabilities per event sum to 1; backtested Brier score reported |
 | 1.4 | Strategy framework and fair-value strategy with exact fee model; decisions logged for skips | 0.2 | Unit tests with fixture books cover take, make, and skip paths |
 | 1.5 | Risk engine: all limits, Kelly sizing, kill switch flag, fail-closed behaviour | 0.2, 0.3 | Each limit has a passing and a failing test; property tests on sizing |
 | 1.6 | Execution: intent to order, client order ids, order state machine, fill handling, paper fill simulator, cancel-all, order groups | 0.4, 1.5 | Demo lifecycle test; no duplicate orders under injected timeouts |
@@ -397,7 +398,7 @@ Seven phases. Each ends in a gate that must pass before the next phase starts.
 
 | WP | Work package | Depends on | Acceptance test |
 | --- | --- | --- | --- |
-| 4.1 | NOAA model data pipeline: NBM, GFS/GEFS, HRRR from AWS open data; extract station points | 1.2 | 90 days of history extracted for configured stations |
+| 4.1 | NOAA model data pipeline: GFS/GEFS, HRRR from AWS open data; extract station points (NBM came with WP1.3) | 1.2 | 90 days of history extracted for configured stations |
 | 4.2 | EMOS / nonhomogeneous Gaussian regression per station, fit by CRPS, multi-model blend weights by lead time | 4.1 | Beats weather model v1 on CRPS and Brier in walk-forward test |
 | 4.3 | Intraday nowcasting from hourly METAR observations (running max truncation, time-of-day model) | 1.2 | Day-of Brier better than morning forecast alone |
 | 4.4 | Calibration layer (isotonic or Platt) and model registry with versioned artifacts | 2.5 | Every prediction records model version; reliability improves on holdout |

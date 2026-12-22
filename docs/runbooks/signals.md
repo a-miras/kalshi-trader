@@ -1,4 +1,4 @@
-# Runbook: weather signals (NWS)
+# Runbook: weather signals
 
 ## What it does
 
@@ -10,7 +10,14 @@ The `signals` service (WP1.2) fetches National Weather Service data from `api.we
 | `hourly_forecast` | `/gridpoints/{office}/{x},{y}/forecast/hourly` | every 30 minutes | first to last hourly period |
 | `observation` | `/stations/{id}/observations` | every 10 minutes | the reading's timestamp |
 
-Every row has `provider = "nws"` and `subject` = the station id. `fetched_at` is when the response arrived, so backtests only see data that existed at their decision time.
+Those rows have `provider = "nws"`. Two more sources feed the weather model (WP1.3):
+
+| Signal (`provider`, `name`) | Source | Default schedule (UTC) | `valid_from` / `valid_to` |
+| --- | --- | --- | --- |
+| `nbm`, `high_forecast` | NBM station forecasts in NOAA's public S3 archive | looks every 10 minutes; a new run arrives 4 times a day | the run's time / empty |
+| `kalshi`, `final_high` | Kalshi's settled daily-high markets (public, real exchange, no key) | hourly | the weather day |
+
+Every row has `subject` = the station id. `fetched_at` is when the response arrived, so backtests only see data that existed at their decision time.
 
 - **Gridpoint forecasts** keep the layers a temperature model needs (temperature, max/min temperature, dewpoint, humidity, sky cover, wind, precipitation). Each value is NWS's own `{"valid_time": "<start>/<ISO duration>", "value": ...}` in the layer's unit (`uom`, usually `wmoUnit:degC`).
 - **Hourly forecasts** keep each period's start, end, temperature and unit (usually °F), dewpoint, humidity, chance of precipitation, wind and short text.
@@ -28,7 +35,7 @@ Default stations are the ones Kalshi's original daily-high series settle on:
 | `KDEN` | Denver | `KXHIGHDEN` |
 | `KPHL` | Philadelphia | `KXHIGHPHIL` |
 
-Check a market's rules on Kalshi before trading it: the settlement station is named there, and the market settles on the NWS Daily Climate Report for that station (local standard time).
+Check a market's rules on Kalshi before trading it: the settlement station is named there, and the source is The Weather Company's final number for it (local standard time). `final_high` stores that number each day.
 
 ## What is stored, and when
 

@@ -24,7 +24,9 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY libs/common/pyproject.toml libs/common/pyproject.toml
 COPY libs/kalshi_client/pyproject.toml libs/kalshi_client/pyproject.toml
+COPY libs/weather/pyproject.toml libs/weather/pyproject.toml
 COPY services/api/pyproject.toml services/api/pyproject.toml
+COPY services/engine/pyproject.toml services/engine/pyproject.toml
 COPY services/execution/pyproject.toml services/execution/pyproject.toml
 COPY services/ingester/pyproject.toml services/ingester/pyproject.toml
 COPY services/portfolio/pyproject.toml services/portfolio/pyproject.toml

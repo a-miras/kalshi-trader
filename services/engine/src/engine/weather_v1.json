@@ -1,0 +1,96 @@
+{
+  "version": "1.0.0",
+  "trained_from": "2025-12-22",
+  "trained_through": "2026-12-21",
+  "cities": {
+    "KAUS": {
+      "bias": {
+        "winter": 0.611,
+        "spring": -0.574,
+        "summer": 0.323,
+        "autumn": -0.129
+      },
+      "scale": 0.7804
+    },
+    "KDEN": {
+      "bias": {
+        "winter": 0.435,
+        "spring": -0.532,
+        "summer": -0.034,
+        "autumn": 0.045
+      },
+      "scale": 0.9238
+    },
+    "KLAX": {
+      "bias": {
+        "winter": 0.902,
+        "spring": -0.788,
+        "summer": 0.567,
+        "autumn": 0.899
+      },
+      "scale": 1.2706
+    },
+    "KMDW": {
+      "bias": {
+        "winter": 1.234,
+        "spring": -0.304,
+        "summer": -0.272,
+        "autumn": 0.409
+      },
+      "scale": 1.0062
+    },
+    "KMIA": {
+      "bias": {
+        "winter": 0.052,
+        "spring": 0.017,
+        "summer": 0.006,
+        "autumn": -0.104
+      },
+      "scale": 0.7936
+    },
+    "KNYC": {
+      "bias": {
+        "winter": 1.532,
+        "spring": -0.61,
+        "summer": -0.351,
+        "autumn": 0.282
+      },
+      "scale": 1.0539
+    },
+    "KPHL": {
+      "bias": {
+        "winter": 1.192,
+        "spring": -0.004,
+        "summer": -0.058,
+        "autumn": 0.168
+      },
+      "scale": 1.0837
+    }
+  },
+  "spread": {
+    "17": {
+      "base": 0.3,
+      "slope": 1.2257
+    },
+    "23": {
+      "base": 0.6063,
+      "slope": 1.1041
+    },
+    "29": {
+      "base": 1.0438,
+      "slope": 0.9943
+    },
+    "35": {
+      "base": 1.4507,
+      "slope": 0.9508
+    },
+    "41": {
+      "base": 1.7716,
+      "slope": 0.8744
+    },
+    "47": {
+      "base": 2.5294,
+      "slope": 0.7641
+    }
+  }
+}

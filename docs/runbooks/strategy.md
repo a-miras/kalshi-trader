@@ -18,7 +18,7 @@ make docker-strategy-stop
 
 With a working local Python, `make strategy` runs it in the foreground.
 
-It has nothing to do until a live model publishes predictions (WP1.3). It also needs the ingester running, for order books.
+It has nothing to do until the [engine](engine.md) publishes predictions (`make docker-engine`). It also needs the ingester running, for order books.
 
 ## Settings
 

@@ -7,7 +7,9 @@ dependencies = [
     "common",
     "cronsim>=2.7",
     "httpx>=0.29.0",
+    "kalshi-client",
     "prometheus-client>=0.26.0",
+    "weather",
 ]
 
 [project.scripts]
@@ -15,6 +17,8 @@ signals = "signals.__main__:main"
 
 [tool.uv.sources]
 common = { workspace = true }
+kalshi-client = { workspace = true }
+weather = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

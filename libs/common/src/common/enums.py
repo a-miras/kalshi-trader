@@ -17,6 +17,7 @@ __all__ = [
     "SnapshotOrigin",
     "Source",
     "Stream",
+    "StrikeType",
 ]
 
 
@@ -108,6 +109,14 @@ class Source(StrEnum):
     API = "api"
     SCHEDULER = "scheduler"
     BACKTEST = "backtest"
+
+
+class StrikeType(StrEnum):
+    """Which values of the measured quantity make a market resolve YES (Kalshi's names)."""
+
+    GREATER = "greater"  # above floor_strike
+    LESS = "less"  # below cap_strike
+    BETWEEN = "between"  # from floor_strike to cap_strike, both included
 
 
 class Stream(StrEnum):

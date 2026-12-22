@@ -15,9 +15,11 @@ from cronsim import CronSim, CronSimError
 from pydantic import Field, PositiveFloat, PositiveInt, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from weather.cities import BY_STATION
+
 __all__ = ["DEFAULT_STATIONS", "SignalsSettings", "load_signals_settings"]
 
-DEFAULT_STATIONS = ("KNYC", "KMDW", "KMIA", "KAUS", "KLAX", "KDEN", "KPHL")
+DEFAULT_STATIONS = tuple(BY_STATION)
 """The stations Kalshi's original daily-high series settle on: New York (Central
 Park), Chicago (Midway), Miami, Austin, Los Angeles, Denver and Philadelphia."""
 
@@ -37,6 +39,9 @@ class SignalsSettings(BaseSettings):
     gridpoint_schedule: str = "*/30 * * * *"
     hourly_schedule: str = "*/30 * * * *"
     observation_schedule: str = "*/10 * * * *"
+    nbm_schedule: str = "*/10 * * * *"
+    """How often to look for a new NBM run. There are four a day."""
+    final_high_schedule: str = "20 * * * *"
     observation_lookback_hours: Annotated[float, Field(gt=0, le=168)] = 3.0
     """How far back the first observation fetch for a station reaches. Later fetches
     start just before the newest stored observation (NWS keeps 7 days)."""
@@ -69,7 +74,13 @@ class SignalsSettings(BaseSettings):
                 raise ValueError(f"not an NWS station id: {station!r}")
         return tuple(dict.fromkeys(value))
 
-    @field_validator("gridpoint_schedule", "hourly_schedule", "observation_schedule")
+    @field_validator(
+        "gridpoint_schedule",
+        "hourly_schedule",
+        "observation_schedule",
+        "nbm_schedule",
+        "final_high_schedule",
+    )
     @classmethod
     def _valid_cron(cls, value: str) -> str:
         try:
