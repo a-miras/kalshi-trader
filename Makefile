@@ -12,7 +12,7 @@ MINUTES ?= 60
 HOURS ?= 48
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop strategy docker-strategy docker-strategy-stop
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop risk kill docker-risk docker-risk-stop docker-kill strategy docker-strategy docker-strategy-stop
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -31,7 +31,7 @@ ps: ## Show container status
 	$(COMPOSE) ps
 
 logs: ## Follow logs: make logs SERVICE=postgres
-	$(COMPOSE) --profile app --profile signals --profile strategy logs -f --tail=200 $(SERVICE)
+	$(COMPOSE) --profile app --profile signals --profile risk --profile strategy logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
 	uv run python -m ruff check .
@@ -85,6 +85,12 @@ signals-once: ## Fetch every NWS product once and print what was stored
 signals-report: ## Check stored NWS data has no long gaps: make signals-report HOURS=48
 	uv run python -m signals report --hours $(HOURS)
 
+risk: ## Run the risk engine in the foreground (Ctrl+C stops it)
+	uv run python -m risk run
+
+kill: ## Turn trading off for MODE now (resume it from the dashboard)
+	uv run python -m risk kill
+
 strategy: ## Run the strategy service in the foreground (Ctrl+C stops it)
 	uv run python -m strategy run
 
@@ -125,6 +131,15 @@ docker-signals-report: docker-build ## make signals-report, inside Docker: make 
 
 docker-signals-stop: ## Stop the background signals service
 	$(COMPOSE) --profile signals stop signals
+
+docker-risk: docker-build ## Start the risk engine in the background (restarts itself)
+	$(COMPOSE) --profile risk up -d risk
+
+docker-risk-stop: ## Stop the background risk engine (nothing gets approved while it is off)
+	$(COMPOSE) --profile risk stop risk
+
+docker-kill: docker-build ## make kill, inside Docker
+	$(TOOLS) python -m risk kill
 
 docker-strategy: docker-build ## Start the strategy service in the background (restarts itself)
 	$(COMPOSE) --profile strategy up -d strategy
