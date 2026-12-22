@@ -1,0 +1,24 @@
+[project]
+name = "portfolio"
+version = "0.1.0"
+description = "Positions, profit and loss, settlements and reconciliation."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "common",
+    "kalshi-client",
+    "prometheus-client>=0.26.0",
+]
+
+[project.scripts]
+portfolio = "portfolio.__main__:main"
+
+[tool.uv.sources]
+common = { workspace = true }
+kalshi-client = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/portfolio"]

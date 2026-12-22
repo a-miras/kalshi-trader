@@ -22,7 +22,7 @@ make docker-execution-stop       # also cancels its waiting orders
 
 With a working local Python, `make execution` runs it in the foreground.
 
-It has nothing to do until the risk engine approves something, which needs the weather model (WP1.3) and the portfolio service (WP1.7). Paper mode also needs the ingester running. For realistic paper results the ingester must read Kalshi's production prices (`KALSHI_ENV=prod`, with a production key); demo prices are not real.
+It has nothing to do until the risk engine approves something, which needs the weather model (WP1.3) and the [portfolio service](portfolio.md). Paper mode also needs the ingester running. For realistic paper results the ingester must read Kalshi's production prices (`KALSHI_ENV=prod`, with a production key); demo prices are not real.
 
 ## Check it on the demo exchange
 

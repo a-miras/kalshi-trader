@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  addMoney,
   contractCost,
   formatCount,
   formatMoney,
   formatPrice,
   formatProbability,
+  subtractMoney,
   timeAgo,
   toScaled,
   tone,
@@ -71,7 +71,7 @@ describe("prices, probabilities and counts", () => {
   });
 });
 
-describe("tone and addMoney", () => {
+describe("tone and subtractMoney", () => {
   it("classifies sign", () => {
     expect(tone("0.0001")).toBe("pos");
     expect(tone("-2")).toBe("neg");
@@ -79,9 +79,11 @@ describe("tone and addMoney", () => {
     expect(tone(null)).toBe("zero");
   });
 
-  it("adds exactly", () => {
-    expect(addMoney("0.1000", "0.2000")).toBe("0.3000");
-    expect(addMoney("1.2500", "-3.0000")).toBe("-1.7500");
+  it("subtracts exactly", () => {
+    expect(subtractMoney("0.3000", "0.1000")).toBe("0.2000");
+    expect(subtractMoney("1.2500", "3.0000")).toBe("-1.7500");
+    expect(subtractMoney("999.6300", "1000.0000")).toBe("-0.3700");
+    expect(subtractMoney("1.2500", "-3.0000")).toBe("4.2500");
   });
 });
 

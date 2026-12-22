@@ -20,7 +20,7 @@ make docker-risk-stop
 
 With a working local Python, `make risk` runs it in the foreground.
 
-It rejects every buy until the portfolio service (WP1.7) records a bankroll in `pnl_daily`. Until then its heartbeat says `degraded` with `bankroll: unknown`, which is expected.
+It rejects every buy until the [portfolio service](portfolio.md) records a bankroll in `pnl_daily`. Until then its heartbeat says `degraded` with `bankroll: unknown`.
 
 ## Settings
 
@@ -63,5 +63,5 @@ On <http://localhost:9103/metrics>: `risk_verdicts_total{verdict}`, `risk_failed
 ## When something looks wrong
 
 - **Everything is rejected with `max_book_age`:** is the ingester running? Quiet markets are also rejected, because books are only sent when they change.
-- **Everything is rejected with `bankroll`:** the portfolio service isn't updating `pnl_daily`.
+- **Everything is rejected with `bankroll`:** the portfolio service isn't updating `pnl_daily`. It is stopped, or its records don't agree: see its [runbook](portfolio.md).
 - **`internal_error`:** usually Postgres is down or not migrated. Check `make ps` and `make docker-migrate`.

@@ -49,14 +49,18 @@ from kalshi_client.models import (
     Fill,
     FillsPage,
     Market,
+    MarketPosition,
     MarketsPage,
     Order,
     OrderGroup,
     OrderGroupCreated,
     OrderGroupsPage,
     OrdersPage,
+    PositionsPage,
     RestOrderbook,
     Series,
+    Settlement,
+    SettlementsPage,
     Trade,
     TradesPage,
     format_count,
@@ -70,6 +74,10 @@ log = get_logger(__name__)
 
 DEFAULT_COST = 10
 LIGHT_COST = 2  # cancel and get-order
+
+
+def _seconds(ts: datetime | None) -> int | None:
+    return None if ts is None else int(ts.timestamp())
 
 
 @dataclass(frozen=True, slots=True)
@@ -341,7 +349,7 @@ class KalshiRestClient:
         """Public trades. Kalshi filters on whole Unix seconds (``min_ts`` inclusive)."""
         params = {
             "ticker": ticker,
-            "min_ts": int(min_ts.timestamp()) if min_ts is not None else None,
+            "min_ts": _seconds(min_ts),
             "max_ts": int(max_ts.timestamp()) if max_ts is not None else None,
             "limit": limit,
             "cursor": cursor,
@@ -405,7 +413,7 @@ class KalshiRestClient:
         params = {
             "ticker": ticker,
             "status": status,
-            "min_ts": int(min_ts.timestamp()) if min_ts is not None else None,
+            "min_ts": _seconds(min_ts),
             "limit": limit,
             "cursor": cursor,
         }
@@ -425,22 +433,45 @@ class KalshiRestClient:
                 return
             cursor = page.cursor
 
-    async def iter_fills(self, order_id: str) -> AsyncIterator[Fill]:
-        """Every fill of one order, following the cursor across pages."""
+    async def iter_fills(
+        self, order_id: str | None = None, *, min_ts: datetime | None = None
+    ) -> AsyncIterator[Fill]:
+        """Our fills, following the cursor across pages: of one order, or all of them."""
+        params = {"order_id": order_id, "min_ts": _seconds(min_ts), "limit": 200}
+        async for data in self._pages("/portfolio/fills", params):
+            for fill in FillsPage.model_validate(data).fills:
+                yield fill
+
+    async def iter_positions(
+        self, *, settlement_status: str | None = None
+    ) -> AsyncIterator[MarketPosition]:
+        """What the account holds in each market. Kalshi leaves settled markets out
+        unless ``settlement_status`` is ``"settled"`` or ``"all"``."""
+        params = {"settlement_status": settlement_status, "limit": 200}
+        async for data in self._pages("/portfolio/positions", params):
+            for position in PositionsPage.model_validate(data).market_positions:
+                yield position
+
+    async def iter_settlements(
+        self, *, min_ts: datetime | None = None
+    ) -> AsyncIterator[Settlement]:
+        """Markets that paid out while the account held them."""
+        params = {"min_ts": _seconds(min_ts), "limit": 200}
+        async for data in self._pages("/portfolio/settlements", params):
+            for settlement in SettlementsPage.model_validate(data).settlements:
+                yield settlement
+
+    async def _pages(self, path: str, params: dict[str, Any]) -> AsyncIterator[Any]:
+        """Every page of a signed listing."""
         cursor: str | None = None
         while True:
             data = await self._request(
-                "GET",
-                "/portfolio/fills",
-                _Route("read", DEFAULT_COST, True),
-                params={"order_id": order_id, "limit": 200, "cursor": cursor},
+                "GET", path, _Route("read", DEFAULT_COST, True), params={**params, "cursor": cursor}
             )
-            page = FillsPage.model_validate(data)
-            for fill in page.fills:
-                yield fill
-            if not page.cursor:
+            yield data
+            cursor = data.get("cursor")
+            if not cursor:
                 return
-            cursor = page.cursor
 
     # ----------------------------------------------------------------- order groups
 

@@ -12,6 +12,7 @@ dependencies = [
     "execution",
     "ingester",
     "kalshi-client",
+    "portfolio",
     "risk",
     "signals",
     "strategy",
@@ -23,7 +24,7 @@ package = false
 
 [tool.uv.workspace]
 # Add each library and service here as its work package creates it.
-members = ["libs/common", "libs/kalshi_client", "services/api", "services/execution", "services/ingester", "services/risk", "services/signals", "services/strategy"]
+members = ["libs/common", "libs/kalshi_client", "services/api", "services/execution", "services/ingester", "services/portfolio", "services/risk", "services/signals", "services/strategy"]
 
 [tool.uv.sources]
 api = { workspace = true }
@@ -31,6 +32,7 @@ common = { workspace = true }
 execution = { workspace = true }
 ingester = { workspace = true }
 kalshi-client = { workspace = true }
+portfolio = { workspace = true }
 risk = { workspace = true }
 signals = { workspace = true }
 strategy = { workspace = true }
@@ -86,6 +88,8 @@ files = [
     "services/execution/tests",
     "services/ingester/src",
     "services/ingester/tests",
+    "services/portfolio/src",
+    "services/portfolio/tests",
     "services/risk/src",
     "services/risk/tests",
     "services/signals/src",
