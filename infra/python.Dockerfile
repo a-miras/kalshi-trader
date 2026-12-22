@@ -28,6 +28,7 @@ COPY services/api/pyproject.toml services/api/pyproject.toml
 COPY services/ingester/pyproject.toml services/ingester/pyproject.toml
 COPY services/risk/pyproject.toml services/risk/pyproject.toml
 COPY services/signals/pyproject.toml services/signals/pyproject.toml
+COPY services/strategy/pyproject.toml services/strategy/pyproject.toml
 RUN uv sync --frozen --no-dev --all-packages --no-install-workspace
 
 COPY alembic.ini ./
