@@ -12,7 +12,7 @@ MINUTES ?= 60
 HOURS ?= 48
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop strategy docker-strategy docker-strategy-stop
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -31,7 +31,7 @@ ps: ## Show container status
 	$(COMPOSE) ps
 
 logs: ## Follow logs: make logs SERVICE=postgres
-	$(COMPOSE) --profile app --profile signals logs -f --tail=200 $(SERVICE)
+	$(COMPOSE) --profile app --profile signals --profile strategy logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
 	uv run python -m ruff check .
@@ -85,6 +85,9 @@ signals-once: ## Fetch every NWS product once and print what was stored
 signals-report: ## Check stored NWS data has no long gaps: make signals-report HOURS=48
 	uv run python -m signals report --hours $(HOURS)
 
+strategy: ## Run the strategy service in the foreground (Ctrl+C stops it)
+	uv run python -m strategy run
+
 api: ## Run the API backend in the foreground on http://localhost:8000 (Ctrl+C stops it)
 	uv run python -m api run
 
@@ -122,6 +125,12 @@ docker-signals-report: docker-build ## make signals-report, inside Docker: make 
 
 docker-signals-stop: ## Stop the background signals service
 	$(COMPOSE) --profile signals stop signals
+
+docker-strategy: docker-build ## Start the strategy service in the background (restarts itself)
+	$(COMPOSE) --profile strategy up -d strategy
+
+docker-strategy-stop: ## Stop the background strategy service (no new trades are requested)
+	$(COMPOSE) --profile strategy stop strategy
 
 docker-api-secret: docker-build ## Print a random API_SESSION_SECRET to paste into .env
 	$(TOOLS) python -c "import secrets; print(secrets.token_urlsafe(48))"

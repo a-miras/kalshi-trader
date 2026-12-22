@@ -85,6 +85,21 @@ services:
       # Inside the container the metrics port is fixed; the host port above is configurable.
       SIGNALS_METRICS_PORT: "9102"
 
+  strategy:
+    # WP1.4: compares predictions with prices after fees and requests trades.
+    # Runs in the background and restarts itself: `make docker-strategy`.
+    <<: *python-app
+    profiles: ["strategy"]
+    command: ["python", "-m", "strategy", "run"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${STRATEGY_METRICS_PORT:-9104}:9104"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kalshi}:${POSTGRES_PASSWORD:-kalshi-local-dev}@postgres:5432/${POSTGRES_DB:-kalshi}
+      REDIS_URL: redis://redis:6379/0
+      # Inside the container the metrics port is fixed; the host port above is configurable.
+      STRATEGY_METRICS_PORT: "9104"
+
   api:
     # API backend for the dashboard (WP1.8). Only started on demand: `make docker-api`.
     # Needs API_PASSWORD and API_SESSION_SECRET in .env (see the API runbook).
