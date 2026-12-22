@@ -15,11 +15,13 @@ from sqlalchemy import Table, func, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from common.book_history import BookDelta, BookSnapshot
 from common.db import metadata
 from common.db.models import MarketRow
-from common.events import Book, MarketStatusChanged, PublicTrade
+from common.enums import KalshiEnv
+from common.events import MarketStatusChanged, PublicTrade
 
-__all__ = ["InMemoryStore", "MarketDataStore", "PostgresStore", "snapshot_values"]
+__all__ = ["InMemoryStore", "MarketDataStore", "PostgresStore"]
 
 Values = Mapping[str, Any]
 
@@ -33,8 +35,10 @@ class MarketDataStore(Protocol):
         """Insert or update series, events and markets (in that order: foreign keys)."""
         ...
 
-    async def save_book(self, book: Book) -> None:
-        """Store one book snapshot. A repeat of the same (market, time, seq) is ignored."""
+    async def save_history(
+        self, snapshots: Sequence[BookSnapshot], deltas: Sequence[BookDelta]
+    ) -> None:
+        """Store book snapshots and changes, all or nothing. Repeats are ignored."""
         ...
 
     async def save_trades(self, trades: Sequence[PublicTrade]) -> list[PublicTrade]:
@@ -46,8 +50,8 @@ class MarketDataStore(Protocol):
         ...
 
 
-def snapshot_values(book: Book) -> dict[str, Any]:
-    """The ``orderbook_snapshots`` row for a ``book.updated`` event."""
+def _snapshot_values(snapshot: BookSnapshot, env: KalshiEnv) -> dict[str, Any]:
+    book = snapshot.book
     data = book.model_dump(mode="json")
     return {
         "market_ticker": book.market_ticker,
@@ -60,10 +64,26 @@ def snapshot_values(book: Book) -> dict[str, Any]:
         "best_yes_ask": book.best_yes_ask(),
         "best_no_bid": book.best_no_bid(),
         "best_no_ask": book.best_no_ask(),
+        "origin": snapshot.origin,
+        "kalshi_env": env,
     }
 
 
-def _trade_values(trade: PublicTrade) -> dict[str, Any]:
+def _delta_values(delta: BookDelta, env: KalshiEnv) -> dict[str, Any]:
+    return {
+        "market_ticker": delta.market_ticker,
+        "received_ts": delta.received_ts,
+        "seq": delta.seq,
+        "exchange_ts": delta.exchange_ts,
+        "clock": delta.clock,
+        "side": delta.side,
+        "price": delta.price,
+        "delta": delta.delta,
+        "kalshi_env": env,
+    }
+
+
+def _trade_values(trade: PublicTrade, env: KalshiEnv) -> dict[str, Any]:
     return {
         "trade_id": trade.trade_id,
         "exchange_ts": trade.exchange_ts,
@@ -71,18 +91,23 @@ def _trade_values(trade: PublicTrade) -> dict[str, Any]:
         "yes_price": trade.yes_price,
         "count": trade.count,
         "taker_side": trade.taker_side,
+        "kalshi_env": env,
     }
 
 
 class PostgresStore:
-    """Writes to the WP0.3 tables with SQLAlchemy Core (asyncpg)."""
+    """Writes to the database with SQLAlchemy Core (asyncpg).
 
-    def __init__(self, engine: AsyncEngine) -> None:
+    ``env`` is the exchange the data comes from; market data rows are labelled with it.
+    """
+
+    def __init__(self, engine: AsyncEngine, env: KalshiEnv) -> None:
         self._engine = engine
+        self._env = env
 
     @classmethod
-    def from_url(cls, url: str) -> PostgresStore:
-        return cls(create_async_engine(url, pool_pre_ping=True))
+    def from_url(cls, url: str, env: KalshiEnv) -> PostgresStore:
+        return cls(create_async_engine(url, pool_pre_ping=True), env)
 
     async def aclose(self) -> None:
         await self._engine.dispose()
@@ -95,14 +120,18 @@ class PostgresStore:
                 if rows:
                     await conn.execute(_upsert(metadata.tables[name], rows))
 
-    async def save_book(self, book: Book) -> None:
-        statement = (
-            insert(metadata.tables["orderbook_snapshots"])
-            .values(snapshot_values(book))
-            .on_conflict_do_nothing()
+    async def save_history(
+        self, snapshots: Sequence[BookSnapshot], deltas: Sequence[BookDelta]
+    ) -> None:
+        batches = (
+            ("orderbook_snapshots", [_snapshot_values(s, self._env) for s in snapshots]),
+            ("orderbook_deltas", [_delta_values(d, self._env) for d in deltas]),
         )
         async with self._engine.begin() as conn:
-            await conn.execute(statement)
+            for name, rows in batches:
+                if rows:
+                    statement = insert(metadata.tables[name]).on_conflict_do_nothing()
+                    await conn.execute(statement, rows)
 
     async def save_trades(self, trades: Sequence[PublicTrade]) -> list[PublicTrade]:
         trades = _unique(trades)
@@ -111,7 +140,7 @@ class PostgresStore:
         table = metadata.tables["trades_public"]
         statement = (
             insert(table)
-            .values([_trade_values(t) for t in trades])
+            .values([_trade_values(t, self._env) for t in trades])
             .on_conflict_do_nothing()
             .returning(table.c.trade_id, table.c.exchange_ts)
         )
@@ -152,7 +181,8 @@ class InMemoryStore:
         self.series: dict[str, dict[str, Any]] = {}
         self.events: dict[str, dict[str, Any]] = {}
         self.markets: dict[str, dict[str, Any]] = {}
-        self.books: list[Book] = []
+        self.snapshots: list[BookSnapshot] = []
+        self.deltas: list[BookDelta] = []
         self.trades: dict[tuple[str, datetime], PublicTrade] = {}
         self.status_changes: list[MarketStatusChanged] = []
 
@@ -167,8 +197,11 @@ class InMemoryStore:
             for row in rows:
                 target[row[key]] = {**target.get(row[key], {}), **row}
 
-    async def save_book(self, book: Book) -> None:
-        self.books.append(book)
+    async def save_history(
+        self, snapshots: Sequence[BookSnapshot], deltas: Sequence[BookDelta]
+    ) -> None:
+        self.snapshots.extend(snapshots)
+        self.deltas.extend(deltas)
 
     async def save_trades(self, trades: Sequence[PublicTrade]) -> list[PublicTrade]:
         new = [t for t in _unique(trades) if (t.trade_id, t.exchange_ts) not in self.trades]

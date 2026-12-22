@@ -51,6 +51,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from common.db.types import (
+    CountChangeType,
     CountType,
     MoneyType,
     PriceType,
@@ -58,7 +59,16 @@ from common.db.types import (
     UtcDateTime,
     str_enum,
 )
-from common.enums import Action, DecisionOutcome, MarketStatus, Mode, OrderStatus, Side
+from common.enums import (
+    Action,
+    DecisionOutcome,
+    KalshiEnv,
+    MarketStatus,
+    Mode,
+    OrderStatus,
+    Side,
+    SnapshotOrigin,
+)
 from common.money import Count, Money, Price, Probability
 
 __all__ = [
@@ -73,6 +83,7 @@ __all__ = [
     "ModelStatus",
     "ModelVersionRow",
     "OrderRow",
+    "OrderbookDeltaRow",
     "OrderbookSnapshotRow",
     "PnlDailyRow",
     "PositionRow",
@@ -99,6 +110,7 @@ NAME = String(200)
 
 HYPERTABLES: dict[str, str] = {
     "orderbook_snapshots": "received_ts",
+    "orderbook_deltas": "received_ts",
     "trades_public": "exchange_ts",
     "raw_signals": "fetched_at",
 }
@@ -134,6 +146,11 @@ def _created_at() -> Mapped[datetime]:
 
 def _mode() -> Mapped[Mode]:
     return mapped_column(str_enum(Mode, "mode"), nullable=False)
+
+
+def _kalshi_env() -> Mapped[KalshiEnv | None]:
+    """Which exchange the row came from. NULL on rows stored before ADR 0009."""
+    return mapped_column(str_enum(KalshiEnv, "kalshi_env"))
 
 
 def _json_object() -> Mapped[dict[str, Any]]:
@@ -241,10 +258,45 @@ class OrderbookSnapshotRow(Base):
     best_yes_ask: Mapped[Price | None] = mapped_column(PriceType())
     best_no_bid: Mapped[Price | None] = mapped_column(PriceType())
     best_no_ask: Mapped[Price | None] = mapped_column(PriceType())
+    origin: Mapped[SnapshotOrigin | None] = mapped_column(str_enum(SnapshotOrigin, "origin"))
+    """NULL on rows stored before ADR 0009: don't replay from them."""
+    kalshi_env: Mapped[KalshiEnv | None] = _kalshi_env()
 
     __table_args__ = (
         CheckConstraint("seq >= 0", name="seq_non_negative"),
         Index("ix_orderbook_snapshots_received_ts", "received_ts"),
+    )
+
+
+class OrderbookDeltaRow(Base):
+    """One change to one price level, applied to a synced book (ADR 0009).
+
+    Hypertable on ``received_ts``. With ``orderbook_snapshots`` it gives the book
+    at any recorded moment: see :mod:`common.book_history`.
+    """
+
+    __tablename__ = "orderbook_deltas"
+
+    market_ticker: Mapped[str] = mapped_column(
+        TICKER, ForeignKey("markets.ticker"), primary_key=True
+    )
+    received_ts: Mapped[datetime] = mapped_column(UtcDateTime(), primary_key=True)
+    """Strictly increasing within one ingester run, so it orders all stored rows."""
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    """WebSocket sequence number. Restarts on reconnect."""
+    exchange_ts: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    clock: Mapped[int | None] = mapped_column(BigInteger)
+    """Kalshi's exchange clock. Changes from one exchange event share it."""
+    side: Mapped[Side] = mapped_column(str_enum(Side, "side"), nullable=False)
+    price: Mapped[Price] = mapped_column(PriceType(), nullable=False)
+    delta: Mapped[Decimal] = mapped_column(CountChangeType(), nullable=False)
+    """Contracts added (positive) or removed (negative) at ``price``."""
+    kalshi_env: Mapped[KalshiEnv] = mapped_column(str_enum(KalshiEnv, "kalshi_env"), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("seq >= 0", name="seq_non_negative"),
+        CheckConstraint("delta <> 0", name="delta_not_zero"),
+        Index("ix_orderbook_deltas_received_ts", "received_ts"),
     )
 
 
@@ -260,6 +312,7 @@ class PublicTradeRow(Base):
     count: Mapped[Count] = mapped_column(CountType(), nullable=False)
     taker_side: Mapped[Side] = mapped_column(str_enum(Side, "taker_side"), nullable=False)
     received_ts: Mapped[datetime] = _created_at()
+    kalshi_env: Mapped[KalshiEnv | None] = _kalshi_env()
 
     __table_args__ = (
         CheckConstraint("count > 0", name="count_positive"),

@@ -28,7 +28,8 @@ USER = "kalshi_test"
 PASSWORD = "kalshi-test-only"  # throwaway container, not a secret
 
 EXPECTED_TABLES = {
-    "series", "events", "markets", "orderbook_snapshots", "trades_public", "raw_signals",
+    "series", "events", "markets", "orderbook_snapshots", "orderbook_deltas",
+    "trades_public", "raw_signals",
     "predictions", "research_notes", "decisions", "orders", "fills", "positions",
     "settlements", "pnl_daily", "model_versions", "bot_state", "audit_log",
 }  # fmt: skip

@@ -24,7 +24,8 @@ from common.events import (
 from common.money import Money, Price, Probability
 
 README_TABLES = {
-    "series", "events", "markets", "orderbook_snapshots", "trades_public", "raw_signals",
+    "series", "events", "markets", "orderbook_snapshots", "orderbook_deltas",
+    "trades_public", "raw_signals",
     "predictions", "research_notes", "decisions", "orders", "fills", "positions",
     "settlements", "pnl_daily", "model_versions", "bot_state", "audit_log",
 }  # fmt: skip

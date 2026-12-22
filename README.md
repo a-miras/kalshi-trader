@@ -74,7 +74,7 @@ Only the **execution** service ever sends orders to Kalshi, and only after the *
 
 | Service | Job | Consumes | Produces |
 | --- | --- | --- | --- |
-| `ingester` | Live, correct copy of Kalshi markets and order books | Kalshi REST and WebSocket | `book.updated`, `trade.public`, `market.status`; DB snapshots |
+| `ingester` | Live, correct copy of Kalshi markets and order books | Kalshi REST and WebSocket | `book.updated`, `trade.public`, `market.status`; DB snapshots and every book change |
 | `signals` | Fetch outside data on a schedule, store it raw with timestamps | NWS, NOAA, econ APIs | `signal.raw`; `raw_signals` rows |
 | `research` | LLM reads rules and news, writes probability plus rationale | Market rules, news, signals | `research.note`; `research_notes` rows |
 | `engine` | Turn raw data into calibrated probabilities per market | Signals, research, metadata | `prediction`; `predictions` rows |
@@ -179,6 +179,7 @@ All configuration comes from environment variables (validated by `pydantic-setti
 | `KALSHI_ENV` | `demo` | `demo` or `prod`; selects base URLs |
 | `KALSHI_KEY_ID` | | API key id |
 | `KALSHI_PRIVATE_KEY_PATH` | `/run/secrets/kalshi.pem` | Mounted file, never committed |
+| `INGESTER_KALSHI_*` | see `.env.example` | Optional: record production prices with a separate read-only key (ADR 0009) |
 | `DATABASE_URL` | `postgresql+asyncpg://...` | |
 | `REDIS_URL` | `redis://redis:6379/0` | |
 | `ANTHROPIC_API_KEY` | | Research worker only |
@@ -269,7 +270,7 @@ Payload schemas live in `libs/common/events.py` as Pydantic models and are expor
 
 ### Database tables
 
-`series`, `events`, `markets`, `orderbook_snapshots` (hypertable), `trades_public` (hypertable), `raw_signals` (hypertable), `predictions`, `research_notes`, `decisions`, `orders`, `fills`, `positions`, `settlements`, `pnl_daily`, `model_versions`, `bot_state`, `audit_log`.
+`series`, `events`, `markets`, `orderbook_snapshots` (hypertable), `orderbook_deltas` (hypertable), `trades_public` (hypertable), `raw_signals` (hypertable), `predictions`, `research_notes`, `decisions`, `orders`, `fills`, `positions`, `settlements`, `pnl_daily`, `model_versions`, `bot_state`, `audit_log`.
 
 Money is stored as integer cents or fixed-point decimals, never floats. Contract counts are exact decimals with 2 places, because Kalshi allows fractional contracts (ADR 0004). Every row that came from the outside world stores both the time it was fetched and the time it was valid for, so backtests are point-in-time correct.
 
