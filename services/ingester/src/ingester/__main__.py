@@ -8,7 +8,8 @@
   against the real demo exchange.
 
 Reads the usual settings (``.env``): ``KALSHI_ENV``, ``KALSHI_KEY_ID``,
-``KALSHI_PRIVATE_KEY_PATH``, ``DATABASE_URL``, ``REDIS_URL``, plus ``INGESTER_*``.
+``KALSHI_PRIVATE_KEY_PATH``, ``DATABASE_URL``, ``REDIS_URL``, plus ``INGESTER_*``
+(``INGESTER_KALSHI_*`` can point the ingester alone at production prices).
 Market data is read-only: the ingester never places orders.
 """
 
@@ -22,8 +23,9 @@ import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from common.bus import RedisPublisher
+from common.bus import DEFAULT_MAXLEN, RedisPublisher
 from common.config import Settings, load_settings
+from common.enums import Stream
 from common.logs import configure_logging, get_logger
 from ingester.catalog import sync_catalog
 from ingester.config import IngesterSettings, load_ingester_settings
@@ -41,7 +43,7 @@ def _database_url(settings: Settings) -> str:
 
 
 async def _sync(settings: Settings, config: IngesterSettings) -> int:
-    store = PostgresStore.from_url(_database_url(settings))
+    store = PostgresStore.from_url(_database_url(settings), settings.kalshi_env)
     try:
         async with KalshiRestClient.from_settings(settings) as rest:
             catalog = await sync_catalog(rest, store, config.series, datetime.now(UTC))
@@ -52,8 +54,9 @@ async def _sync(settings: Settings, config: IngesterSettings) -> int:
 
 
 async def _serve(settings: Settings, config: IngesterSettings, minutes: float | None) -> int:
-    store = PostgresStore.from_url(_database_url(settings))
-    publisher = RedisPublisher.from_url(str(settings.redis_url))
+    store = PostgresStore.from_url(_database_url(settings), settings.kalshi_env)
+    maxlen = {**DEFAULT_MAXLEN, Stream.MD_BOOKS: config.book_stream_maxlen}
+    publisher = RedisPublisher.from_url(str(settings.redis_url), maxlen=maxlen)
     async with KalshiRestClient.from_settings(settings) as rest:
         ingester = Ingester(
             config=config,
@@ -98,6 +101,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging("ingester")
     settings = load_settings()
     config = load_ingester_settings()
+    settings = config.apply_to(settings)
     if args.command == "sync":
         return asyncio.run(_sync(settings, config))
     return asyncio.run(_serve(settings, config, args.minutes if args.command == "verify" else None))

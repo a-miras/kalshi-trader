@@ -3,8 +3,8 @@
 Event flow:
 
 * ``orderbook_snapshot``/``orderbook_delta`` → local book → ``book.updated`` on
-  ``md.books``. Fresh exchange snapshots are also stored, and every synced book
-  is stored again every ``snapshot_interval``.
+  ``md.books``. Every change is also recorded, along with each fresh exchange
+  snapshot and a copy of every synced book each ``snapshot_interval`` (ADR 0009).
 * ``trade`` → ``trade.public`` on ``md.trades`` and in ``trades_public``.
 * ``market_lifecycle_v2`` → ``market.status`` on ``md.status`` and in ``markets``.
 
@@ -31,14 +31,16 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from common.book_history import BookDelta, BookSnapshot
 from common.bus import Publisher
 from common.config import Settings
-from common.enums import Mode, Source, Stream
+from common.enums import Mode, SnapshotOrigin, Source, Stream
 from common.events import Heartbeat, Payload, PublicTrade, new_envelope
 from common.logs import get_logger
 from ingester.catalog import CatalogSnapshot, sync_catalog
 from ingester.config import IngesterSettings
 from ingester.metrics import Metrics
+from ingester.recorder import BookRecorder
 from ingester.store import MarketDataStore
 from ingester.translate import book_event, status_from_lifecycle, trade_from_rest, trade_from_ws
 from ingester.verify import BookCheck, CheckResult, CheckStats
@@ -97,6 +99,7 @@ class Ingester:
         self._store = store
         self._publisher = publisher
         self.metrics = metrics or Metrics()
+        self._recorder = BookRecorder(store, self.metrics)
         self._clock = clock
         self._sleep = sleep
         self._backfill_delay = backfill_delay
@@ -110,6 +113,7 @@ class Ingester:
         self._restart = asyncio.Event()
         self._refresh_now = asyncio.Event()
         self._last_seq: dict[str, int] = {}
+        self._last_received: datetime | None = None
         self._trade_seq: int | None = None
         self._last_trade_ts: datetime | None = None
         self._gap_since: datetime | None = None
@@ -191,6 +195,7 @@ class Ingester:
         log.info("streaming markets", markets=len(tickers))
         tasks = [
             asyncio.create_task(self._consume(ws), name="consume"),
+            asyncio.create_task(self._recorder.run(self.config.flush_interval), name="recorder"),
             asyncio.create_task(self._every(self.config.snapshot_interval, self.snapshot_all)),
             asyncio.create_task(self._every(self.config.heartbeat_interval, self.heartbeat)),
             asyncio.create_task(self._every(self.config.verify_interval, self.verify_next)),
@@ -212,6 +217,7 @@ class Ingester:
             await asyncio.gather(*tasks, stop, restart, *self._backfills, return_exceptions=True)
             self._backfills.clear()
             self.metrics.connected.set(0)
+            await self._recorder.flush()
 
     async def _every(self, interval: float, action: Callable[[], Awaitable[Any]]) -> None:
         while True:
@@ -265,15 +271,41 @@ class Ingester:
             return
         self.metrics.book_updates.labels(event.kind).inc()
         self._last_seq[event.market_ticker] = event.seq
-        payload = book_event(book, event.seq, self._clock())
-        await self._publish(payload)
+        payload = book_event(book, event.seq, self._received_now())
+        # Record before the first await: nothing can change the book in between.
         if event.kind == "snapshot":
-            await self._store.save_book(payload)
-            self.metrics.snapshots.inc()
-            if self._gap_since is not None:
-                # First snapshot after a reconnect: subscriptions are live again.
-                self._schedule_backfill(self._gap_since)
-                self._gap_since = None
+            self._recorder.add(BookSnapshot(payload, SnapshotOrigin.EXCHANGE))
+        elif event.change is not None and event.change.delta != 0:
+            change = event.change
+            self._recorder.add(
+                BookDelta(
+                    market_ticker=payload.market_ticker,
+                    received_ts=payload.received_ts,
+                    seq=payload.seq,
+                    side=change.side,
+                    price=change.price,
+                    delta=change.delta,
+                    clock=change.clock,
+                    exchange_ts=change.exchange_ts,
+                )
+            )
+        await self._publish(payload)
+        if event.kind == "snapshot" and self._gap_since is not None:
+            # First snapshot after a reconnect: subscriptions are live again.
+            self._schedule_backfill(self._gap_since)
+            self._gap_since = None
+
+    def _received_now(self) -> datetime:
+        """Now, but always later than the last time returned.
+
+        Stored book rows are replayed in this order, so two rows must never tie or
+        go backwards, even if the computer's clock does.
+        """
+        now = self._clock()
+        if self._last_received is not None and now <= self._last_received:
+            now = self._last_received + timedelta(microseconds=1)
+        self._last_received = now
+        return now
 
     def _on_connection(self, event: ConnectionChanged) -> None:
         self.metrics.connected.set(1 if event.connected else 0)
@@ -357,16 +389,15 @@ class Ingester:
     # ----------------------------------------------------------------- timers
 
     async def snapshot_all(self) -> int:
-        """Store every synced book now. Returns how many were stored."""
+        """Record a copy of every synced book now. Returns how many."""
         if self.ws is None:
             return 0
-        now = self._clock()
         stored = 0
         for ticker, book in self.ws.books.items():
             if book.synced:
-                await self._store.save_book(book_event(book, self._last_seq.get(ticker, 0), now))
+                copy = book_event(book, self._last_seq.get(ticker, 0), self._received_now())
+                self._recorder.add(BookSnapshot(copy, SnapshotOrigin.TIMER))
                 stored += 1
-        self.metrics.snapshots.inc(stored)
         return stored
 
     async def heartbeat(self) -> None:

@@ -70,6 +70,21 @@ services:
     <<: *python-app
     profiles: ["tools"]
 
+  ingester:
+    # WP1.1: streams market data and records every order book change (ADR 0009).
+    # Runs in the background and restarts itself: `make docker-ingester`.
+    <<: *python-app
+    profiles: ["ingester"]
+    command: ["python", "-m", "ingester", "run"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${INGESTER_METRICS_PORT:-9101}:9101"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kalshi}:${POSTGRES_PASSWORD:-kalshi-local-dev}@postgres:5432/${POSTGRES_DB:-kalshi}
+      REDIS_URL: redis://redis:6379/0
+      # Inside the container the metrics port is fixed; the host port above is configurable.
+      INGESTER_METRICS_PORT: "9101"
+
   signals:
     # WP1.2: fetches NWS forecasts and observations on a schedule into raw_signals.
     # Runs in the background and restarts itself: `make docker-signals`.

@@ -12,7 +12,7 @@ MINUTES ?= 60
 HOURS ?= 48
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop risk kill docker-risk docker-risk-stop docker-kill strategy docker-strategy docker-strategy-stop execution cancel-all demo-check docker-execution docker-execution-stop docker-cancel-all docker-demo-check
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop risk kill docker-risk docker-risk-stop docker-kill strategy docker-strategy docker-strategy-stop execution cancel-all demo-check docker-execution docker-execution-stop docker-cancel-all docker-demo-check docker-ingester docker-ingester-stop
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -31,7 +31,7 @@ ps: ## Show container status
 	$(COMPOSE) ps
 
 logs: ## Follow logs: make logs SERVICE=postgres
-	$(COMPOSE) --profile app --profile signals --profile risk --profile strategy --profile execution logs -f --tail=200 $(SERVICE)
+	$(COMPOSE) --profile app --profile ingester --profile signals --profile risk --profile strategy --profile execution logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
 	uv run python -m ruff check .
@@ -129,6 +129,12 @@ docker-seed: docker-build ## make seed, inside Docker
 
 docker-book-check: docker-build ## make book-check, inside Docker: make docker-book-check MINUTES=60
 	$(TOOLS) python -m ingester verify --minutes $(MINUTES)
+
+docker-ingester: docker-build ## Start recording market data in the background (restarts itself)
+	$(COMPOSE) --profile ingester up -d ingester
+
+docker-ingester-stop: ## Stop the background ingester (order books are not recorded while stopped)
+	$(COMPOSE) --profile ingester stop ingester
 
 docker-signals: docker-build ## Start the signals service in the background (restarts itself)
 	$(COMPOSE) --profile signals up -d signals
