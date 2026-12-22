@@ -28,9 +28,9 @@ from common.events import (
     Prediction,
     new_envelope,
 )
+from common.fees import Fees
 from common.logs import correlation_context, get_logger
 from common.protocols import Strategy
-from strategy.fees import Fees
 from strategy.metrics import Metrics
 from strategy.store import MarketState, Snapshot, StrategyStore
 

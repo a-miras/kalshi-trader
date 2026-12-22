@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "api",
     "common",
+    "execution",
     "ingester",
     "kalshi-client",
     "kalshi-trader",
@@ -328,6 +329,23 @@ wheels = [
 ]
 
 [[package]]
+name = "execution"
+version = "0.1.0"
+source = { editable = "services/execution" }
+dependencies = [
+    { name = "common" },
+    { name = "kalshi-client" },
+    { name = "prometheus-client" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "common", editable = "libs/common" },
+    { name = "kalshi-client", editable = "libs/kalshi_client" },
+    { name = "prometheus-client", specifier = ">=0.26.0" },
+]
+
+[[package]]
 name = "fastapi"
 version = "0.165.2"
 source = { registry = "https://pypi.org/simple" }
@@ -560,6 +578,7 @@ dependencies = [
     { name = "alembic" },
     { name = "api" },
     { name = "common" },
+    { name = "execution" },
     { name = "ingester" },
     { name = "kalshi-client" },
     { name = "risk" },
@@ -583,6 +602,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "api", editable = "services/api" },
     { name = "common", editable = "libs/common" },
+    { name = "execution", editable = "services/execution" },
     { name = "ingester", editable = "services/ingester" },
     { name = "kalshi-client", editable = "libs/kalshi_client" },
     { name = "risk", editable = "services/risk" },

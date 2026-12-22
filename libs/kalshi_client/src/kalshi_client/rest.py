@@ -46,10 +46,15 @@ from kalshi_client.models import (
     Event,
     EventsPage,
     ExchangeStatus,
+    Fill,
+    FillsPage,
     Market,
     MarketsPage,
     Order,
+    OrderGroup,
     OrderGroupCreated,
+    OrderGroupsPage,
+    OrdersPage,
     RestOrderbook,
     Series,
     Trade,
@@ -387,12 +392,89 @@ class KalshiRestClient:
         )
         return Order.model_validate(data["order"])
 
-    async def create_order_group(self, contracts_limit: int) -> OrderGroupCreated:
-        """An order group caps contracts filled over a rolling 15 s window."""
+    async def get_orders(
+        self,
+        *,
+        ticker: str | None = None,
+        status: str | None = None,
+        min_ts: datetime | None = None,
+        limit: int = 200,
+        cursor: str | None = None,
+    ) -> OrdersPage:
+        """Our orders. Kalshi can't filter on ``client_order_id``; match it yourself."""
+        params = {
+            "ticker": ticker,
+            "status": status,
+            "min_ts": int(min_ts.timestamp()) if min_ts is not None else None,
+            "limit": limit,
+            "cursor": cursor,
+        }
+        data = await self._request(
+            "GET", "/portfolio/orders", _Route("read", DEFAULT_COST, True), params=params
+        )
+        return OrdersPage.model_validate(data)
+
+    async def iter_orders(self, **filters: Any) -> AsyncIterator[Order]:
+        """All our orders matching ``filters``, following the cursor across pages."""
+        cursor: str | None = None
+        while True:
+            page = await self.get_orders(cursor=cursor, **filters)
+            for order in page.orders:
+                yield order
+            if not page.cursor:
+                return
+            cursor = page.cursor
+
+    async def iter_fills(self, order_id: str) -> AsyncIterator[Fill]:
+        """Every fill of one order, following the cursor across pages."""
+        cursor: str | None = None
+        while True:
+            data = await self._request(
+                "GET",
+                "/portfolio/fills",
+                _Route("read", DEFAULT_COST, True),
+                params={"order_id": order_id, "limit": 200, "cursor": cursor},
+            )
+            page = FillsPage.model_validate(data)
+            for fill in page.fills:
+                yield fill
+            if not page.cursor:
+                return
+            cursor = page.cursor
+
+    # ----------------------------------------------------------------- order groups
+
+    async def get_order_groups(self) -> tuple[OrderGroup, ...]:
+        data = await self._request(
+            "GET", "/portfolio/order_groups", _Route("read", DEFAULT_COST, True)
+        )
+        return OrderGroupsPage.model_validate(data).order_groups
+
+    async def reset_order_group(self, group_id: str, exchange_index: int = 0) -> None:
+        """Let a triggered group take orders again."""
+        await self._request(
+            "PUT",
+            f"/portfolio/order_groups/{quote(group_id, safe='')}/reset",
+            _Route("write", DEFAULT_COST, retry_safe=True),
+            params={"exchange_index": exchange_index},
+            json={},
+        )
+
+    async def create_order_group(
+        self, contracts_limit: int, exchange_index: int = 0
+    ) -> OrderGroupCreated:
+        """An order group caps contracts filled over a rolling 15 s window.
+
+        Going over the limit cancels the group's orders and blocks new ones until
+        it is reset. It only takes orders for markets on its own exchange shard.
+        """
         data = await self._request(
             "POST",
             "/portfolio/order_groups/create",
             _Route("write", DEFAULT_COST, retry_safe=False),
-            json={"contracts_limit_fp": format_count(contracts_limit)},
+            json={
+                "contracts_limit_fp": format_count(contracts_limit),
+                "exchange_index": exchange_index,
+            },
         )
         return OrderGroupCreated.model_validate(data)

@@ -7,8 +7,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from common.enums import Action
+from common.fees import Fees, UnknownFeeError
 from common.money import Money, Price
-from strategy.fees import Fees, UnknownFeeError
 
 BUY, SELL = Action.BUY, Action.SELL
 STANDARD = Fees.from_kalshi({"fee_type": "quadratic", "fee_multiplier": 1})

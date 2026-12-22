@@ -43,7 +43,7 @@ from common.db.models import (
 )
 from common.enums import Action, DecisionOutcome, MarketStatus, Mode, OrderStatus, Source
 from common.events import Decision, Envelope, Intent, Position, Prediction, new_envelope
-from strategy.fees import Fees, UnknownFeeError
+from common.fees import Fees, UnknownFeeError
 
 __all__ = ["MarketState", "Snapshot", "StrategyStore", "Waits"]
 

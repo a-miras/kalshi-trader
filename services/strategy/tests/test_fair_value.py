@@ -14,10 +14,10 @@ from hypothesis import strategies as st
 from common.config import RiskLimits
 from common.enums import Action, DecisionOutcome, Side
 from common.events import Book, Decision, Intent, Position, Prediction, PriceLevel
+from common.fees import Fees
 from common.money import Count, Money, Price, Probability
 from common.protocols import Strategy
 from strategy.fair_value import FairValueParams, FairValueStrategy
-from strategy.fees import Fees
 
 NOW = datetime(2026, 12, 22, 15, 0, tzinfo=UTC)
 TICKER = "KXHIGHNY-26DEC22-B45.5"

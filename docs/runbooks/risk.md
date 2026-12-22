@@ -49,12 +49,12 @@ A rejection reason starts with the name of the check:
 
 ## Kill switch
 
-- **Turn trading off:** the dashboard button, or `make docker-kill`. It stays off until you resume it.
+- **Turn trading off:** the dashboard button, or `make docker-kill`, which also cancels every order. It stays off until you resume it.
 - **Turn it on:** the dashboard only.
 - **After a 5% daily loss:** it comes back on by itself after midnight UTC, once the day's first equity figure arrives. Resuming by hand on the same day trips it again. If you also press the stop button, it stays off.
 - **After a 20% drawdown:** it stays off until you resume it. From then on, drawdown is measured from your equity at that moment.
 
-Each change is in the audit log and sends an alert. Turning trading off stops new approvals. Cancelling resting orders is the execution service's job (WP1.6).
+Each change is in the audit log and sends an alert. Turning trading off stops new approvals, and the [execution service](execution.md) cancels resting orders within about a second. `make docker-kill` also cancels them itself, so it works while that service is stopped.
 
 ## Metrics
 
