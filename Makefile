@@ -12,7 +12,7 @@ MINUTES ?= 60
 HOURS ?= 48
 
 .DEFAULT_GOAL := help
-.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop risk kill docker-risk docker-risk-stop docker-kill strategy docker-strategy docker-strategy-stop execution cancel-all demo-check docker-execution docker-execution-stop docker-cancel-all docker-demo-check docker-ingester docker-ingester-stop
+.PHONY: help install up down ps logs lint fmt typecheck test check schemas migrate migrate-down revision demo-order seed ingester book-check api openapi docker-build docker-migrate docker-seed docker-book-check docker-api docker-api-stop docker-api-secret docker-dashboard docker-dashboard-stop dashboard signals signals-once signals-report docker-signals docker-signals-once docker-signals-report docker-signals-stop risk kill docker-risk docker-risk-stop docker-kill strategy docker-strategy docker-strategy-stop execution cancel-all demo-check docker-execution docker-execution-stop docker-cancel-all docker-demo-check docker-ingester docker-ingester-stop portfolio portfolio-check docker-portfolio docker-portfolio-stop docker-portfolio-check
 
 help: ## List available targets
 	@uv run --no-sync python -c "import re; [print(f'{m[0]:<19}{m[1]}') for m in re.findall(r'^([a-z-]+):.*?## (.*)$$', open('Makefile').read(), re.M)]"
@@ -31,7 +31,7 @@ ps: ## Show container status
 	$(COMPOSE) ps
 
 logs: ## Follow logs: make logs SERVICE=postgres
-	$(COMPOSE) --profile app --profile ingester --profile signals --profile risk --profile strategy --profile execution logs -f --tail=200 $(SERVICE)
+	$(COMPOSE) --profile app --profile ingester --profile signals --profile risk --profile strategy --profile execution --profile portfolio logs -f --tail=200 $(SERVICE)
 
 lint: ## Lint and check formatting (ruff)
 	uv run python -m ruff check .
@@ -104,6 +104,12 @@ cancel-all: ## Cancel every order for MODE now, without turning trading off
 demo-check: ## Run one order's whole life on the Kalshi DEMO exchange (needs a demo key)
 	uv run python -m execution demo-check
 
+portfolio: ## Run the profit and loss tracker in the foreground (Ctrl+C stops it)
+	uv run python -m portfolio run
+
+portfolio-check: ## Compare our profit and loss math with the Kalshi DEMO account (reads only)
+	uv run python -m portfolio demo-check
+
 api: ## Run the API backend in the foreground on http://localhost:8000 (Ctrl+C stops it)
 	uv run python -m api run
 
@@ -175,6 +181,15 @@ docker-cancel-all: docker-build ## make cancel-all, inside Docker
 
 docker-demo-check: docker-build ## make demo-check, inside Docker
 	$(TOOLS) python -m execution demo-check
+
+docker-portfolio: docker-build ## Start the profit and loss tracker in the background (restarts itself)
+	$(COMPOSE) --profile portfolio up -d portfolio
+
+docker-portfolio-stop: ## Stop the background profit and loss tracker (buys stop within 5 minutes)
+	$(COMPOSE) --profile portfolio stop portfolio
+
+docker-portfolio-check: docker-build ## make portfolio-check, inside Docker
+	$(TOOLS) python -m portfolio demo-check
 
 docker-api-secret: docker-build ## Print a random API_SESSION_SECRET to paste into .env
 	$(TOOLS) python -c "import secrets; print(secrets.token_urlsafe(48))"

@@ -40,6 +40,12 @@ class FakeKalshiRest:
         default_factory=dict
     )
     fills: list[dict[str, Any]] = field(default_factory=list)
+    positions: list[dict[str, Any]] = field(default_factory=list)
+    """``GET /portfolio/positions`` items."""
+    settlements: list[dict[str, Any]] = field(default_factory=list)
+    """``GET /portfolio/settlements`` items."""
+    markets: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """Fields to change in ``GET /markets/{ticker}`` answers, by ticker."""
     groups: dict[str, dict[str, Any]] = field(default_factory=dict)
     faults: list[str] = field(default_factory=list)
     """What goes wrong with the next order creations, one entry each: ``lost_answer``
@@ -153,7 +159,7 @@ class FakeKalshiRest:
             return httpx.Response(
                 200,
                 json={"market": {"ticker": ticker, "event_ticker": "E", "status": "active",
-                                 "exchange_index": shard}},
+                                 "exchange_index": shard, **self.markets.get(ticker, {})}},
             )  # fmt: skip
         if path == "/portfolio/events/orders" and request.method == "POST":
             return self._create(json.loads(request.content), request)
@@ -170,9 +176,13 @@ class FakeKalshiRest:
         if path == "/portfolio/orders" and request.method == "GET":
             return self._list_orders(request)
         if path == "/portfolio/fills":
-            wanted = request.url.params["order_id"]
-            found = [f for f in self.fills if f["order_id"] == wanted]
-            return httpx.Response(200, json={"fills": found, "cursor": ""})
+            wanted = request.url.params.get("order_id")
+            found = [f for f in self.fills if wanted in (None, f["order_id"])]
+            return self._page(request, "fills", found)
+        if path == "/portfolio/positions":
+            return self._page(request, "market_positions", self.positions)
+        if path == "/portfolio/settlements":
+            return self._page(request, "settlements", self.settlements)
         if path.startswith("/portfolio/orders/") and request.method == "GET":
             order_id = path.rsplit("/", 1)[1]
             order = self.orders.get(order_id)
@@ -202,6 +212,13 @@ class FakeKalshiRest:
                 410, json={"error": {"code": "deprecated_v1_order_endpoint", "message": "gone"}}
             )
         return httpx.Response(404, json={"error": {"code": "not_found", "message": path}})
+
+    @staticmethod
+    def _page(request: httpx.Request, name: str, items: list[dict[str, Any]]) -> httpx.Response:
+        """Two per page, so clients have to follow the cursor."""
+        start = int(request.url.params.get("cursor") or 0)
+        cursor = str(start + 2) if start + 2 < len(items) else ""
+        return httpx.Response(200, json={name: items[start : start + 2], "cursor": cursor})
 
     # ----------------------------------------------------------------- orders
 

@@ -78,9 +78,9 @@ export function tone(value: string | null | undefined): "pos" | "neg" | "zero" {
   return scaled > 0n ? "pos" : scaled < 0n ? "neg" : "zero";
 }
 
-/** Adds two decimal strings exactly (4 places), e.g. realized + unrealized P&L. */
-export function addMoney(a: string, b: string): string {
-  const { negative, whole, fraction } = splitScaled(toScaled(a, 4) + toScaled(b, 4), 4);
+/** Subtracts two decimal strings exactly (4 places), e.g. equity now minus at the start. */
+export function subtractMoney(a: string, b: string): string {
+  const { negative, whole, fraction } = splitScaled(toScaled(a, 4) - toScaled(b, 4), 4);
   return `${negative ? "-" : ""}${whole}.${fraction}`;
 }
 

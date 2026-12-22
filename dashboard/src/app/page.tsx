@@ -9,7 +9,7 @@ import { Shell } from "@/components/shell";
 import { FillsTable, PositionsTable } from "@/components/tables";
 import { Badge, Card, ErrorNote, Stat } from "@/components/ui";
 import { api } from "@/lib/api";
-import { addMoney, formatMoney, timeAgo } from "@/lib/format";
+import { subtractMoney, formatMoney, timeAgo } from "@/lib/format";
 
 /** Older than this, a heartbeat or a data source counts as stale. */
 const STALE_MS = 5 * 60_000;
@@ -44,7 +44,7 @@ function Overview() {
 
   const o = overview.data;
   const latest = o?.latest_pnl;
-  const today = latest ? addMoney(latest.realized_pnl, latest.unrealized_pnl) : null;
+  const today = latest ? subtractMoney(latest.ending_equity, latest.starting_equity) : null;
   // "How long ago" is measured against the API's clock, as of the last refresh.
   const now = new Date(status.data?.as_of ?? 0);
 
@@ -61,7 +61,7 @@ function Overview() {
           label="P&L today"
           value={today ? formatMoney(today, { signed: true }) : "–"}
           valueTone={today}
-          hint={latest ? `fees ${formatMoney(latest.fees)}` : undefined}
+          hint={latest ? `after ${formatMoney(latest.fees)} fees` : undefined}
         />
         <Stat
           label="Realized P&L (all time)"

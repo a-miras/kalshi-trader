@@ -3,6 +3,7 @@
 import asyncio
 import json
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import httpx
@@ -273,6 +274,43 @@ def test_trade_model_and_min_ts_in_seconds(fake_rest: FakeKalshiRest) -> None:
             await client.get_trades(ticker="X", min_ts=datetime(2026, 12, 1, 11, 0, 0, 900000, UTC))
         (request,) = [r for r in fake_rest.requests if r.url.path.endswith("/markets/trades")]
         assert request.url.params["min_ts"] == "1796122800"  # whole seconds, not ms
+
+    asyncio.run(scenario())
+
+
+def test_the_whole_account_is_listed_across_pages(fake_rest: FakeKalshiRest) -> None:
+    fake_rest.positions = [
+        {
+            "ticker": f"M-{n}",
+            "position_fp": "-3.00",
+            "fees_paid_dollars": "0.0500",
+            "realized_pnl_dollars": "1.2500",
+            "market_exposure_dollars": "0.9000",
+        }
+        for n in range(5)
+    ]
+    fake_rest.settlements = [
+        {
+            "ticker": f"M-{n}",
+            "market_result": "no",
+            "revenue": 300,
+            "fee_cost": "0.0500",
+            "settled_time": "2026-12-22T13:08:03.89967Z",
+        }
+        for n in range(3)
+    ]
+
+    async def scenario() -> None:
+        async with fake_rest.client() as client:
+            positions = [p async for p in client.iter_positions(settlement_status="all")]
+            assert [p.ticker for p in positions] == [f"M-{n}" for n in range(5)]
+            assert positions[0].position_fp == Decimal(-3)
+            assert fake_rest.requests[0].url.params["settlement_status"] == "all"
+            since = datetime(2026, 12, 20, tzinfo=UTC)
+            settlements = [s async for s in client.iter_settlements(min_ts=since)]
+            assert (len(settlements), settlements[0].revenue) == (3, 300)
+            assert fake_rest.requests[-1].url.params["min_ts"] == str(int(since.timestamp()))
+            assert [f async for f in client.iter_fills()] == []
 
     asyncio.run(scenario())
 

@@ -28,7 +28,7 @@ Both ports are published to `127.0.0.1` only, so other machines can't reach them
 | History | Trades, orders, decisions and settlements, newest first, with "Load older" |
 | Settings | Kill switch for paper, demo and live; risk limits (read only); audit log |
 
-The header shows the mode (`MODE` in `.env`) and whether trading is on. Until the strategy, risk, execution and portfolio services exist (WP1.4 to WP1.7), the trade tables are empty; market and weather freshness already work.
+The header shows the mode (`MODE` in `.env`) and whether trading is on. The trade tables stay empty until the strategy, risk, execution and portfolio services run and the weather model (WP1.3) makes predictions. "P&L today" is how far the account value has moved since midnight UTC, after fees.
 
 ## How it connects
 

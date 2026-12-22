@@ -42,6 +42,7 @@ __all__ = [
     "FillsPage",
     "KalshiOrderStatus",
     "Market",
+    "MarketPosition",
     "MarketsPage",
     "Order",
     "OrderGroup",
@@ -49,9 +50,12 @@ __all__ = [
     "OrderGroupsPage",
     "OrderbookLevel",
     "OrdersPage",
+    "PositionsPage",
     "RestOrderbook",
     "SelfTradePrevention",
     "Series",
+    "Settlement",
+    "SettlementsPage",
     "ShardBalance",
     "TimeInForce",
     "Trade",
@@ -191,7 +195,10 @@ class Market(_KalshiRecord):
     no_ask_dollars: Price | None = None
     last_price_dollars: Price | None = None
     result: str | None = None
-    """``"yes"`` or ``"no"`` once determined; empty before."""
+    """``"yes"``, ``"no"`` or ``"scalar"`` once determined; empty before."""
+    settlement_ts: AwareDatetime | None = None
+    settlement_value_dollars: Dollars | None = None
+    """What one YES contract paid. Between 0 and 1 for an unusual settlement."""
     rules_primary: str | None = None
     rules_secondary: str | None = None
     exchange_index: int = 0
@@ -407,7 +414,10 @@ class OrdersPage(_KalshiModel):
 
 
 class Fill(_KalshiModel):
-    """``GET /portfolio/fills`` item: one execution of one of our orders."""
+    """``GET /portfolio/fills`` item: one execution of one of our orders.
+
+    ``book_side`` is ``bid`` for buying YES or selling NO, and ``ask`` for the reverse.
+    """
 
     fill_id: str
     order_id: str
@@ -423,6 +433,39 @@ class Fill(_KalshiModel):
 
 class FillsPage(_KalshiModel):
     fills: tuple[Fill, ...] = ()
+    cursor: str | None = None
+
+
+class MarketPosition(_KalshiModel):
+    """``GET /portfolio/positions`` item: what the account holds in one market."""
+
+    ticker: str
+    position_fp: ContractCount
+    """Above zero for YES contracts, below zero for NO."""
+    fees_paid_dollars: Dollars
+    realized_pnl_dollars: Dollars
+    market_exposure_dollars: Dollars
+
+
+class PositionsPage(_KalshiModel):
+    market_positions: tuple[MarketPosition, ...] = ()
+    cursor: str | None = None
+
+
+class Settlement(_KalshiModel):
+    """``GET /portfolio/settlements`` item: a market that paid out."""
+
+    ticker: str
+    market_result: str
+    """``"yes"``, ``"no"`` or ``"scalar"``."""
+    revenue: int
+    """Payout in cents."""
+    fee_cost: Dollars
+    settled_time: AwareDatetime
+
+
+class SettlementsPage(_KalshiModel):
+    settlements: tuple[Settlement, ...] = ()
     cursor: str | None = None
 
 
